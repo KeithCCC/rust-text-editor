@@ -1,0 +1,42 @@
+/* Import via View > Appearance > Import CSS. Flat rules and literal CSS colors only.
+   :root applies to both palettes; data-theme overrides the selected palette. */
+:root {
+  --preview-bg: #fff8ed;
+  --preview-text: #332b24;
+  --preview-heading: #714a29;
+  --preview-heading-1: #714a29;
+  --preview-heading-2: #216078;
+  --preview-heading-3: #386641;
+  --preview-heading-4: #805089;
+  --preview-heading-5: #9a5424;
+  --preview-heading-6: #5e6472;
+  --preview-link: #216078;
+  --preview-link-hover: #123c4d;
+  --preview-rule: #d7c6b2;
+  --preview-code-bg: #f1e7d9;
+  --preview-code-text: #453528;
+  --preview-code-border: #d7c6b2;
+  --preview-table-head: #eee0ce;
+  --document-table-border: #d7c6b2;
+  --document-quote: #776452;
+}
+.app-shell[data-theme="dark"] {
+  --preview-bg: #24211e;
+  --preview-text: #eee5d9;
+  --preview-heading: #f2cf9f;
+  --preview-heading-1: #f2cf9f;
+  --preview-heading-2: #8dc9dc;
+  --preview-heading-3: #a8d5a2;
+  --preview-heading-4: #d5b0df;
+  --preview-heading-5: #e9b18f;
+  --preview-heading-6: #b6c0d4;
+  --preview-link: #8dc9dc;
+  --preview-link-hover: #b7e5f2;
+  --preview-rule: #62574a;
+  --preview-code-bg: #302a24;
+  --preview-code-text: #eee5d9;
+  --preview-code-border: #62574a;
+  --preview-table-head: #393127;
+  --document-table-border: #62574a;
+  --document-quote: #c2af97;
+}

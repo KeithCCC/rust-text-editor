@@ -202,13 +202,13 @@ describe("document session safety", () => {
   it("groups appearance under View and language under Settings", async () => {
     await click(button("View"));
     const view = container.querySelector('.menu-root[data-open="true"]')!;
-    expect(button("Appearance...", view)).toBeTruthy();
+    expect(button("Display settings...", view)).toBeTruthy();
     expect(view.textContent).not.toContain("English UI");
     await click(button("File"));
     await click(button("Settings"));
     const settings = container.querySelector('.menu-root[data-open="true"]')!;
     expect(settings.textContent).toContain("English UI");
-    expect(settings.textContent).not.toContain("Appearance...");
+    expect(settings.textContent).not.toContain("Display settings...");
   });
 
   it.each(["getter", "getItem", "setItem"] as const)(

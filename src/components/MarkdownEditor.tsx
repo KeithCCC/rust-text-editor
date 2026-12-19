@@ -2,6 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { EditorSelection, EditorState, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
@@ -17,6 +19,25 @@ import {
 } from "../markdownFormatting";
 
 export type EditorMode = "live" | "source" | "split";
+
+const documentHighlighting = syntaxHighlighting(HighlightStyle.define([
+  { tag: tags.heading, color: "var(--preview-heading)", fontWeight: "bold" },
+  ...[tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6].map((tag, index) => ({
+    tag, color: `var(--preview-heading-${index + 1}, var(--preview-heading))`, fontWeight: "bold",
+  })),
+  { tag: tags.link, color: "var(--preview-link)" },
+  { tag: tags.url, color: "var(--preview-link)" },
+  { tag: tags.quote, color: "var(--document-quote, var(--quote))" },
+  { tag: tags.monospace, color: "var(--preview-code-text)", backgroundColor: "var(--preview-code-bg)" },
+  { tag: tags.contentSeparator, color: "var(--preview-rule)" },
+  { tag: tags.strong, fontWeight: "bold" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strikethrough, textDecoration: "line-through" },
+  { tag: tags.propertyName, color: "var(--json-key)" },
+  { tag: tags.string, color: "var(--json-string)" },
+  { tag: tags.number, color: "var(--json-number)" },
+  { tag: [tags.bool, tags.null, tags.keyword], color: "var(--json-literal)" },
+]));
 
 export type MarkdownEditorHandle = {
   focus: () => void;
@@ -264,7 +285,7 @@ function buildSourceHeadingDecorations(state: EditorState) {
   const decorations: Range<Decoration>[] = [];
   for (let lineNumber = 1; lineNumber <= state.doc.lines; lineNumber += 1) {
     const line = state.doc.line(lineNumber);
-    const heading = /^(#{1,4})\s+/.exec(line.text);
+    const heading = /^(#{1,6})\s+/.exec(line.text);
     if (heading) {
       decorations.push(
         Decoration.line({ class: `hotaru-source-heading hotaru-source-h${heading[1].length}` }).range(line.from),
@@ -303,6 +324,11 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     return () => media.removeEventListener("change", update);
   }, []);
   const effectiveTheme = themeMode === "system" ? systemTheme : themeMode;
+  const editorTheme = useMemo(() => EditorView.theme({
+    "&": { backgroundColor: "var(--preview-bg)", color: "var(--preview-text)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--preview-text)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "color-mix(in srgb, var(--preview-link) 25%, var(--preview-bg))" },
+  }, { dark: effectiveTheme === "dark" }), [effectiveTheme]);
   const contextCallback = useRef(onFormattingContextChange);
   contextCallback.current = onFormattingContextChange;
   const tables = useMemo(() => tableEditingExtension({ language, onContextChange: () => {
@@ -314,6 +340,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     () => [
       history(),
       markdown({ base: markdownLanguage }),
+      documentHighlighting,
       tables,
       json(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -412,7 +439,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         value={value}
         height="100%"
         basicSetup={false}
-        theme={effectiveTheme}
+        theme={editorTheme}
         extensions={extensions}
         onChange={onChange}
         onUpdate={(update) => {

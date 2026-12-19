@@ -1,5 +1,5 @@
 export const BUILD_INFO = {
-  version: "1.3.0",
-  buildNumber: "20260920.015154",
-  updatedAt: "2026-09-20 01:51:54",
+  version: "1.5.0",
+  buildNumber: "20261213.070233",
+  updatedAt: "2026-12-13 07:02:33",
 } as const;

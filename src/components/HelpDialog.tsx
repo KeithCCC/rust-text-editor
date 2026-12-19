@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { BUILD_INFO } from "../buildInfo";
 
 export type HelpLanguage = "en" | "ja";
 
@@ -49,7 +50,17 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "Choose a view",
         paragraphs: [
-          "Use Edit when you only need the editor, Split to see the editor and rendered result together, and Preview when you only need the rendered result. Choose between Edit, Split, and Preview with the controls at the top of the window. Koharu always starts in Edit with the outline closed. Appearance and outline controls are in View. Choose System to use the host WebView’s system colors and follow Windows light/dark settings.",
+          "Use Edit when you only need the editor, Split to see the editor and rendered result together, and Preview when you only need the rendered result. Choose between Edit, Split, and Preview with the controls at the top of the window. Koharu restores the last view mode on startup; the first launch uses Edit. The outline starts closed. Display settings and outline controls are in View. Choose System to use the host WebView’s system colors and follow Windows light/dark settings.",
+        ],
+      },
+      {
+        title: "Text size and color schemes",
+        paragraphs: [
+          "Hold Ctrl and scroll the mouse wheel over the editor or preview to resize that pane’s text independently. Text sizes and palettes are remembered when you restart Koharu.",
+          "Choose View > Display settings to edit shared editor and preview colors. The current light or dark palette opens automatically; selecting Light or Dark also switches the display so you can see your changes immediately. Choose View > System to follow Windows again.",
+          "Set Heading 1 through Heading 6 (H1–H6) separately to give each heading level its own color. The shared heading color also sets all heading levels; adjust individual levels afterward.",
+          "Choose a Preset to change both palettes. Default restores the standard colors. Choose Custom to return to your last edited or imported colors.",
+          "Save JSON stores both palettes in one file. Load JSON restores a saved scheme. Import CSS reads supported color variables, including --preview-heading-1 through --preview-heading-6, without applying the rest of the stylesheet.",
         ],
       },
       {
@@ -140,6 +151,7 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       { action: "Find", keys: "Ctrl+F" },
       { action: "Bold", keys: "Ctrl+B" },
       { action: "Italic", keys: "Ctrl+I" },
+      { action: "Resize editor or preview text", keys: "Ctrl + Mouse wheel" },
       { action: "Move between table cells", keys: "Tab / Shift+Tab" },
       { action: "Move to the next table row", keys: "Enter" },
       { action: "Add a line inside a table cell", keys: "Shift+Enter" },
@@ -168,8 +180,18 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "表示を選ぶ",
         paragraphs: [
-          "起動時は常に編集モードで、プレビューとアウトラインを閉じます。「表示」メニューから外観やアウトラインを変更できます。外観で「システム」を選ぶと、WebViewが提供するシステム色を使い、Windowsのライト／ダーク設定に追従します。",
+          "起動時は最後に使用した編集・分割・プレビューモードを復元します。初回は編集モードで開き、アウトラインは起動時に閉じます。「表示」メニューから表示設定やアウトラインを変更できます。「システムテーマ」を選ぶと、WebViewが提供するシステム色を使い、Windowsのライト／ダーク設定に追従します。",
           "編集だけを行うときは「編集」、編集画面と仕上がりを並べるときは「分割」、仕上がりだけを見るときは「プレビュー」を使います。画面上部の「編集・分割・プレビュー」で切り替えられます。",
+        ],
+      },
+      {
+        title: "文字サイズとカラースキーム",
+        paragraphs: [
+          "編集本文やプレビュー上でCtrlを押しながらホイールを回すと、その領域の文字サイズを個別に変更できます。文字サイズと配色は次回起動時も保持します。",
+          "「表示 → 表示設定」で編集・プレビュー共通の配色を変更します。現在表示中のライト／ダーク配色が開き、「編集する配色」で明暗を選ぶと画面も切り替わって変更をすぐに確認できます。Windowsに追従する設定へ戻すには「表示 → システムテーマ」を選びます。",
+          "「見出し1」〜「見出し6」（H1〜H6）で見出しのレベルごとに色を指定できます。「見出し（共通）」を変えると全レベルの色も変わるため、その後に各レベルを調整してください。",
+          "「プリセット」でライトとダークの配色をまとめて変更できます。標準に戻すには「Default」、最後に編集または読み込んだ独自の配色に戻すには「カスタム」を選びます。",
+          "「JSONを保存」で明暗両方の配色を1つのファイルへ保存し、「JSONを読み込む」で復元できます。「CSSを読み込む」は対応する配色変数を読み込みます。--preview-heading-1〜--preview-heading-6も使えます。配色以外のCSSスタイルは適用しません。",
         ],
       },
       {
@@ -260,6 +282,7 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       { action: "検索", keys: "Ctrl+F" },
       { action: "太字", keys: "Ctrl+B" },
       { action: "斜体", keys: "Ctrl+I" },
+      { action: "編集・プレビューの文字サイズを変更", keys: "Ctrl + マウスホイール" },
       { action: "表のセル間を移動", keys: "Tab / Shift+Tab" },
       { action: "表の次の行へ移動", keys: "Enter" },
       { action: "セル内で改行", keys: "Shift+Enter" },
@@ -365,6 +388,10 @@ export function HelpDialog({ language, onClose, returnFocusTo }: HelpDialogProps
               alt={content.identityAlt}
             />
             <strong className="help-identity-name">Koharu</strong>
+            <p className="help-identity-version">
+              {language === "ja" ? "バージョン" : "Version"} {BUILD_INFO.version}
+              {" · build "}{BUILD_INFO.buildNumber}
+            </p>
             <p className="help-identity-introduction">{content.introduction}</p>
           </div>
           <div className="help-sections">

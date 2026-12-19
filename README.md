@@ -16,7 +16,7 @@ Use **Hotaru** if you are interested in experimental notebook or vault workflows
 
 - Single-file Markdown editing with CodeMirror.
 - Open, save, Save As, drag-and-drop open, and startup file support.
-- Edit, Split, and Preview view modes. Every launch starts in Edit with the preview and outline closed.
+- Edit, Split, and Preview view modes. The last mode is restored on startup; the first launch uses Edit. The outline starts closed.
 - GitHub-flavored Markdown preview support.
 - Mermaid diagram rendering in preview and exported HTML.
 - `.excalidraw` image links that can open an Excalidraw editor.
@@ -25,6 +25,8 @@ Use **Hotaru** if you are interested in experimental notebook or vault workflows
 - A formatting toolbar for text, block, and insert actions, including tables and Mermaid diagrams.
 - Remembered formatting-toolbar visibility and the current file path in the bottom status bar.
 - Light, dark, and system themes.
+- Ctrl + mouse wheel font resizing in the editor and preview, with saved sizes.
+- Choose Default or six other color presets in View > Display settings. Edit light and dark colors for the editor and preview, save or load JSON, and import CSS palettes. See the [color scheme guide](docs/color-schemes.md).
 - English and Japanese UI switching.
 - File properties dialog.
 - Standalone HTML export and A4 PDF export on Windows, including unsaved changes, images, and diagrams.
@@ -113,7 +115,7 @@ Vault やノートブック的な使い方、実験的なナレッジ管理機�
 
 - CodeMirror による単一ファイル Markdown 編集。
 - 開く、保存、名前を付けて保存、ドラッグ＆ドロップで開く、起動時ファイル指定に対応。
-- 編集・分割・プレビューの3つの表示モード。起動時は常に編集モードで、プレビューとアウトラインを閉じます。
+- 編集・分割・プレビューの3つの表示モード。起動時に最後のモードを復元し、初回は編集モードで開きます。アウトラインは起動時に閉じます。
 - GitHub Flavored Markdown のプレビュー対応。
 - プレビューと HTML エクスポートでの Mermaid 図表表示。
 - `.excalidraw` 画像リンクから Excalidraw エディタを開く機能。
@@ -122,6 +124,8 @@ Vault やノートブック的な使い方、実験的なナレッジ管理機�
 - 文字・ブロック・挿入の操作をまとめた書式ツールバー。表やMermaid図にも対応。
 - 記憶される書式ツールバーの表示設定と、画面下部のステータスバーに表示されるファイルパス。
 - ライト、ダーク、システムテーマ。
+- Ctrl＋マウスホイールによる編集・プレビューの文字サイズ変更と設定の保存。
+- 「表示 → 表示設定」で、編集・プレビュー共通の配色をDefaultと6種類のプリセットから選べます。明暗別の色変更、JSON保存・読み込み、CSS取り込みにも対応。[使い方](docs/color-schemes.md)。
 - 英語 UI と日本語 UI の切り替え。
 - ファイル情報ダイアログ。
 - 単体で開ける HTML エクスポートと、未保存の編集・画像・図を含む Windows 向け A4 PDF エクスポート。

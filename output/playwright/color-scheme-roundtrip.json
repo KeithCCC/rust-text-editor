@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "Koharu",
+  "light": {
+    "background": "#fff8ed",
+    "text": "#332b24",
+    "heading": "#714a29",
+    "link": "#216078",
+    "linkHover": "#123c4d",
+    "rule": "#d7c6b2",
+    "codeBackground": "#f1e7d9",
+    "codeText": "#453528",
+    "codeBorder": "#d7c6b2",
+    "tableHeader": "#eee0ce",
+    "tableBorder": "#d7c6b2",
+    "quote": "#776452"
+  },
+  "dark": {
+    "background": "#24211e",
+    "text": "#eee5d9",
+    "heading": "#f2cf9f",
+    "link": "#ff8899",
+    "linkHover": "#b7e5f2",
+    "rule": "#62574a",
+    "codeBackground": "#302a24",
+    "codeText": "#eee5d9",
+    "codeBorder": "#62574a",
+    "tableHeader": "#393127",
+    "tableBorder": "#62574a",
+    "quote": "#c2af97"
+  }
+}

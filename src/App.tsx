@@ -13,6 +13,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { BUILD_INFO } from "./buildInfo";
+import { ColorSchemeSettings } from "./components/ColorSchemeSettings";
+import { COLOR_SCHEME_STORAGE_KEY, CUSTOM_COLOR_SCHEME_STORAGE_KEY, colorSchemeStyle, parseColorScheme, type ColorScheme } from "./colorScheme";
+import { colorPresetName } from "./colorSchemePresets";
+import { bindFontZoom, zoomFontSize } from "./fontZoom";
 import { resolveInitialAppLanguage, type AppLanguage } from "./appLanguage";
 import { formatBuildLabel } from "./buildLabel";
 import { isPrimaryShortcut } from "./keyboardShortcuts";
@@ -154,7 +158,7 @@ const UI_TEXT = {
     japaneseUi: "Japanese UI",
     previewPane: "Preview Pane",
     resetSplit: "Reset Split",
-    appearance: "Appearance...",
+    appearance: "Display settings...",
     find: "Find",
     bold: "Bold",
     italic: "Italic",
@@ -207,14 +211,14 @@ const UI_TEXT = {
     startupOpenFailed: "Startup open failed",
     excalidrawSaveFailed: "Excalidraw save failed",
     loadingExcalidraw: "Loading Excalidraw...",
-    appearanceTitle: "Appearance",
+    appearanceTitle: "Display settings",
     appearanceDescription: "Editor, preview, and interface text settings",
     editorFontSize: "Editor Font Size",
     editorLineHeight: "Editor Line Height",
     previewFontSize: "Preview Font Size",
     previewLineHeight: "Preview Line Height",
     interfaceFontSize: "Interface Font Size",
-    resetAppearance: "Reset Appearance",
+    resetAppearance: "Reset display settings",
     path: "Path",
     created: "Created",
     modified: "Modified",
@@ -254,7 +258,7 @@ const UI_TEXT = {
     japaneseUi: "日本語UI",
     previewPane: "プレビュー",
     resetSplit: "分割をリセット",
-    appearance: "外観...",
+    appearance: "表示設定...",
     find: "検索",
     bold: "太字",
     italic: "斜体",
@@ -307,14 +311,14 @@ const UI_TEXT = {
     startupOpenFailed: "起動時のファイル読み込みに失敗しました",
     excalidrawSaveFailed: "Excalidrawの保存に失敗しました",
     loadingExcalidraw: "Excalidrawを読み込み中...",
-    appearanceTitle: "外観",
+    appearanceTitle: "表示設定",
     appearanceDescription: "エディタ、プレビュー、UI文字の設定",
     editorFontSize: "エディタ文字サイズ",
     editorLineHeight: "エディタ行間",
     previewFontSize: "プレビュー文字サイズ",
     previewLineHeight: "プレビュー行間",
     interfaceFontSize: "UI文字サイズ",
-    resetAppearance: "外観をリセット",
+    resetAppearance: "表示設定をリセット",
     path: "パス",
     created: "作成日時",
     modified: "更新日時",
@@ -328,6 +332,15 @@ function readStoredValue(key: string, legacyKey?: string) {
   try {
     const storage = window.localStorage;
     return storage.getItem(key) ?? (legacyKey ? storage.getItem(legacyKey) : null);
+  } catch {
+    return null;
+  }
+}
+
+function readStoredColorScheme(key: string): ColorScheme | null {
+  const saved = readStoredValue(key);
+  try {
+    return saved ? parseColorScheme(saved) : null;
   } catch {
     return null;
   }
@@ -426,6 +439,26 @@ export default function App() {
     );
   });
   const [editorFontSize, setEditorFontSize] = useState(() => readStoredNumber(EDITOR_FONT_SIZE_STORAGE_KEY, 14, 10, 28));
+  const [colorScheme, setColorScheme] = useState(() => readStoredColorScheme(COLOR_SCHEME_STORAGE_KEY));
+  const [customScheme, setCustomScheme] = useState(() => readStoredColorScheme(CUSTOM_COLOR_SCHEME_STORAGE_KEY));
+  const changeColorScheme = (next: ColorScheme | null) => {
+    if (colorScheme && colorPresetName(colorScheme) === "Custom" && colorPresetName(next) !== "Custom") {
+      setCustomScheme(colorScheme);
+      writeStoredValue(CUSTOM_COLOR_SCHEME_STORAGE_KEY, JSON.stringify(colorScheme));
+    }
+    setColorScheme(next);
+  };
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    writeStoredValue(COLOR_SCHEME_STORAGE_KEY, colorScheme ? JSON.stringify(colorScheme) : "");
+  }, [colorScheme]);
   const [editorLineHeight, setEditorLineHeight] = useState(() => readStoredNumber(EDITOR_LINE_HEIGHT_STORAGE_KEY, 1.55, 1.1, 2.4));
   const [previewFontSize, setPreviewFontSize] = useState(() => readStoredNumber(PREVIEW_FONT_SIZE_STORAGE_KEY, 16, 10, 30));
   const [previewLineHeight, setPreviewLineHeight] = useState(() => readStoredNumber(PREVIEW_LINE_HEIGHT_STORAGE_KEY, 1.65, 1.1, 2.4));
@@ -543,14 +576,24 @@ export default function App() {
   const isDecisionModalOpen = isUnsavedPromptOpen || startupRecoveryDraft !== null;
   const isFormattingDisabled = isDocumentSafetyActive || editorMode === "preview";
   latestDocumentRef.current.set({ content, currentFile, modified });
+  const activePalette = themeMode === "dark" || (themeMode === "system" && systemDark) ? "dark" : "light";
   const appStyle = useMemo(() => ({
+    ...(colorScheme ? colorSchemeStyle(colorScheme, activePalette) : {}),
     "--editor-font-size": `${editorFontSize}px`,
     "--editor-line-height": String(editorLineHeight),
     "--preview-font-size": `${previewFontSize}px`,
     "--preview-line-height": String(previewLineHeight),
     "--ui-font-size": `${uiFontSize}px`,
     "--split-percent": `${splitPercent}%`,
-  }) as CSSProperties, [editorFontSize, editorLineHeight, previewFontSize, previewLineHeight, splitPercent, uiFontSize]);
+  }) as CSSProperties, [colorScheme, activePalette, editorFontSize, editorLineHeight, previewFontSize, previewLineHeight, splitPercent, uiFontSize]);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    return bindFontZoom(workspace, (pane, delta) => {
+      if (pane === "editor") setEditorFontSize(size => zoomFontSize(size, delta, 28));
+      else setPreviewFontSize(size => zoomFontSize(size, delta, 30));
+    });
+  }, []);
   const stats = useMemo(() => getDocumentStats(content), [content]);
   const fileStatusText = currentFile
     ? `${text.fileStatus} ${currentFile}`
@@ -1630,8 +1673,9 @@ export default function App() {
               <MenuRadioItem name="view-mode" value="split" checked={editorMode === "split"} label={text.splitMode} onSelect={() => runMenuAction(() => selectEditorMode("split"))} onReselect={() => runMenuAction(() => selectEditorMode("split"))} />
               <MenuRadioItem name="view-mode" value="preview" checked={editorMode === "preview"} label={text.previewMode} onSelect={() => runMenuAction(() => selectEditorMode("preview"))} onReselect={() => runMenuAction(() => selectEditorMode("preview"))} />
               <MenuCheckboxItem checked={isOutlineVisible} label={text.outline} onToggle={() => runMenuAction(() => setIsOutlineVisible((visible) => !visible))} />
-              <button role="menuitem" onClick={() => runMenuAction(() => setIsAppearanceSettingsOpen(true))}>{text.appearance}</button>
               <MenuCheckboxItem checked={isFormattingToolbarVisible} label={text.formattingToolbar} onToggle={() => runMenuAction(toggleFormattingToolbar)} />
+              <div className="menu-separator" role="separator" />
+              <button role="menuitem" onClick={() => runMenuAction(() => setIsAppearanceSettingsOpen(true))}>{text.appearance}</button>
               <button role="menuitem" onClick={() => runMenuAction(() => setSplitPercent(58))}>{text.resetSplit}</button>
             </div>
           </div>
@@ -1942,6 +1986,14 @@ export default function App() {
               >
                 {text.resetAppearance}
               </button>
+              <ColorSchemeSettings
+                language={appLanguage}
+                scheme={colorScheme}
+                customScheme={customScheme}
+                onChange={changeColorScheme}
+                activeTheme={activePalette}
+                onThemeChange={setThemeMode}
+              />
             </div>
           </div>
         </section>

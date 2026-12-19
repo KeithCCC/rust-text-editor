@@ -1,0 +1,20 @@
+01-aurora-dark.png
+Explore all six presets in a note styled with Aurora. Each heading level has its own color in both the editor and the preview.
+
+02-preset-settings.png
+Choose a preset in Display settings, then adjust the background, text, and heading colors separately for light and dark themes.
+
+03-sakura-light.png
+A cherry blossom diary in Sakura’s light palette, with a photo checklist and its Markdown preview side by side.
+
+04-lapis-dark.png
+Plan a blue-hour photo walk in Lapis’s dark palette. Edit the schedule in a table and check the result in the preview.
+
+05-bamboo-light.png
+Forest recordings in Bamboo’s light palette. Jump to a heading in the outline and review your notes in Split view.
+
+06-wisteria-dark.png
+A short story in Wisteria’s dark palette. The draft, a quoted letter, and notes for the next scene share the same page.
+
+07-amber-light.png
+A coffee recipe in Amber’s warm light palette, with measurements in a table and brewing steps in a numbered list.

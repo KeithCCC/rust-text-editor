@@ -12,6 +12,32 @@ describe("preview mode layout", () => {
     document.head.querySelectorAll("style").forEach((style) => style.remove());
   });
 
+  it("keeps the menu outside the scrolling preview in narrow windows", () => {
+    const style = document.createElement("style");
+    // jsdom doesn't evaluate viewport widths, so activate the narrow layout explicitly.
+    style.textContent = applicationStyles.replace("@media (max-width: 820px)", "@media all");
+    document.head.append(style);
+    document.body.innerHTML = `
+      <main class="app-shell">
+        <header class="app-header"></header>
+        <section class="app-body">
+          <section class="workspace">
+            <article class="preview-pane has-preview-status">
+              <div class="preview-body"></div>
+            </article>
+          </section>
+        </section>
+      </main>`;
+
+    const styles = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+    expect(styles("body").overflow).toBe("hidden");
+    expect(styles(".app-shell").height).toBe("100%");
+    expect(styles(".app-body").overflowY).toBe("auto");
+    expect(styles(".workspace").minHeight).toBe("0px");
+    expect(styles(".preview-pane").minHeight).toBe("0px");
+    expect(styles(".preview-body").overflow).toBe("auto");
+  });
+
   it("removes the aria-hidden editor pane from layout", () => {
     const style = document.createElement("style");
     style.textContent = applicationStyles;
