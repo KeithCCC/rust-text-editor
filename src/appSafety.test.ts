@@ -216,7 +216,7 @@ describe("installNativeDragDropListener", () => {
     expect(setDragOver).toHaveBeenCalledWith(false);
   });
 
-  test("opens only the first dropped path", async () => {
+  test("opens all dropped paths together", async () => {
     let listener: ((event: { payload: { type: "drop"; paths: string[] } }) => void) | undefined;
     const openPath = vi.fn(async () => true);
     installNativeDragDropListener(
@@ -232,7 +232,7 @@ describe("installNativeDragDropListener", () => {
     await Promise.resolve();
 
     expect(openPath).toHaveBeenCalledTimes(1);
-    expect(openPath).toHaveBeenCalledWith("first.md");
+    expect(openPath).toHaveBeenCalledWith("first.md", "second.md");
   });
 
   test("ignores a drop while document actions are blocked", async () => {

@@ -10,6 +10,25 @@ use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+
+static INCOMING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+fn take_incoming_paths() -> Vec<String> {
+    std::mem::take(&mut *INCOMING.lock().unwrap())
+}
+
+#[tauri::command]
+fn canonical_file(path: String) -> Result<String, String> {
+    let path = normalize_path(PathBuf::from(path)).map_err(|e| e.to_string())?;
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return Ok(format!(r"\\{rest}"));
+    }
+    Ok(text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned())
+}
 
 #[derive(Serialize)]
 struct TextFile {
@@ -31,7 +50,10 @@ fn read_text_file(path: String) -> Result<TextFile, String> {
     let content = fs::read_to_string(&path)
         .map_err(|error| format!("Failed to read '{}': {}", path, error))?;
 
-    Ok(TextFile { path, content })
+    Ok(TextFile {
+        path: canonical_file(path)?,
+        content,
+    })
 }
 
 #[tauri::command]
@@ -218,7 +240,29 @@ pub fn run() {
     install_panic_logger();
     let _ = write_debug_log("[rust:startup] application starting");
 
+    INCOMING.lock().unwrap().extend(
+        std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .skip(1)
+            .filter_map(|p| canonical_file(p.to_string_lossy().into_owned()).ok()),
+    );
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let files = args
+                .into_iter()
+                .skip(1)
+                .map(|arg| Path::new(&cwd).join(arg))
+                .filter(|path| path.is_file())
+                .filter_map(|p| canonical_file(p.to_string_lossy().into_owned()).ok());
+            INCOMING.lock().unwrap().extend(files);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = window.emit("incoming-files", ());
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -230,6 +274,8 @@ pub fn run() {
             get_file_properties,
             open_file_in_new_instance,
             get_startup_file_path,
+            take_incoming_paths,
+            canonical_file,
             read_excalidraw_file,
             write_excalidraw_file,
             append_debug_log,
@@ -270,6 +316,9 @@ mod binary_file_tests {
 
         let selected = startup_file_path_from_args(args).expect("startup path");
 
-        assert_eq!(selected, Some(markdown_path.canonicalize().expect("canonical path")));
+        assert_eq!(
+            selected,
+            Some(markdown_path.canonicalize().expect("canonical path"))
+        );
     }
 }

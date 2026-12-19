@@ -50,7 +50,7 @@ describe("preview mode layout", () => {
     expect(getComputedStyle(editorPane).display).toBe("none");
   });
 
-  it("keeps Split editor and preview headers at the same compact height", () => {
+  it("collapses the editor header and aligns Split preview with the toolbar", () => {
     const style = document.createElement("style");
     style.textContent = applicationStyles;
     const workspace = document.createElement("section");
@@ -84,12 +84,12 @@ describe("preview mode layout", () => {
     document.head.append(style);
     document.body.append(workspace);
 
-    expect(getComputedStyle(editorHeader).height).toBe("24px");
-    expect(getComputedStyle(previewHeader).height).toBe("24px");
+    expect(getComputedStyle(editorHeader).height).toBe("0px");
+    expect(getComputedStyle(previewHeader).height).toBe("22px");
     expect(getComputedStyle(searchHeader).height).not.toBe("24px");
   });
 
-  it("places the Preview-only status and body in separate grid rows below the compact header", () => {
+  it("uses all available height for Preview while keeping the accessible status", () => {
     const style = document.createElement("style");
     style.textContent = applicationStyles;
     const previewPane = document.createElement("article");
@@ -104,9 +104,9 @@ describe("preview mode layout", () => {
     document.head.append(style);
     document.body.append(previewPane);
 
-    expect(getComputedStyle(previewPane).gridTemplateRows).toBe("24px auto minmax(0, 1fr)");
-    expect(getComputedStyle(previewHeader).height).toBe("24px");
-    expect(getComputedStyle(previewStatus).gridRow).toBe("2");
-    expect(getComputedStyle(previewBody).gridRow).toBe("3");
+    expect(getComputedStyle(previewPane).gridTemplateRows).toBe("minmax(0, 1fr)");
+    expect(getComputedStyle(previewHeader).display).toBe("none");
+    expect(getComputedStyle(previewStatus).position).toBe("absolute");
+    expect(getComputedStyle(previewBody).gridRow).toBe("1");
   });
 });

@@ -1,5 +1,13 @@
 # Work Log
 
+## 2026-12-20 08:16 JST - codex/koharu-1.6 → master
+
+- Prepared Koharu 1.6.0 with document tabs in the menu row, a compact formatting toolbar, multi-file open and drop, and keyboard navigation. Each document keeps its view, cursor and undo history.
+- Routed subsequent launches to the existing window, guarded against duplicate paths and separated recovery drafts by tab. Added a migration test for unsaved 1.5 drafts.
+- Updated the English and Japanese help and [Store materials](../asset/store/1.6.0.0/) with six screenshots, captions, release notes and a guide to tabs.
+- Verified 427 frontend tests and 14 Rust tests. The unsigned x64 MSIX 1.6.0.0 passed the full Windows App Certification Kit run. Checked the Store identity, .md association and packaged executable against the release build.
+- Store submission remains pending. The MSIX, checksum and certification report are local build outputs.
+
 ## 2026-11-24 00:53 JST - master
 
 - Blank sessions open in Edit with the editor ready for typing. Opening a startup file or restoring a draft uses the saved mode.

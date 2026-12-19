@@ -48,6 +48,13 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
         ],
       },
       {
+        title: "Work with tabs",
+        paragraphs: [
+          "Click + or press Ctrl+T to start a new tab. Open several files at once or drop them into Koharu. With one document open, the tab strip disappears.",
+          "Use Ctrl+Tab to switch documents. Each tab keeps its own view, cursor position and undo history. A dot marks unsaved changes. Ctrl+S saves the active tab.",
+        ],
+      },
+      {
         title: "Choose a view",
         paragraphs: [
           "Switch between Edit, Split, and Preview at the top of the window. Split shows the editor and the rendered document together.",
@@ -72,7 +79,7 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "Toolbar, file path, and Find",
         paragraphs: [
-          "Use the control in the editor header to show or hide the formatting toolbar. Your choice is remembered the next time you open Koharu.",
+          "Use the arrow at the right edge of the toolbar or menu bar to show or hide the formatting toolbar. Your choice is remembered the next time you open Koharu.",
           "Hover a formatting icon, or focus it with the keyboard, to see its name. Heading, List, and Code block open menus with more choices.",
           "The current file path appears in the bottom status bar. If it is truncated, hover it to see the full path.",
           "Choose Edit > Search or press Ctrl+F. Click Search again or press Escape to close it. If you start from Preview, Koharu automatically switches to Split and focuses the visible search field.",
@@ -146,7 +153,10 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       },
     ],
     shortcuts: [
-      { action: "New document", keys: "Ctrl+N" },
+      { action: "New tab", keys: "Ctrl+T / Ctrl+N" },
+      { action: "Next / previous tab", keys: "Ctrl+Tab / Ctrl+Shift+Tab" },
+      { action: "Go to tab 1–9", keys: "Ctrl+1–9" },
+      { action: "Close tab", keys: "Ctrl+W" },
       { action: "Open file", keys: "Ctrl+O" },
       { action: "Save", keys: "Ctrl+S" },
       { action: "Save As", keys: "Ctrl+Shift+S" },
@@ -180,6 +190,13 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
         ],
       },
       {
+        title: "タブで文書を切り替える",
+        paragraphs: [
+          "「＋」または Ctrl+T で新しいタブを開きます。複数のファイルをまとめてドロップすることもできます。文書が1つになると、タブは自動で隠れます。",
+          "Ctrl+Tab で次の文書に移ります。表示モード、カーソル位置、元に戻す履歴はタブごとに保たれます。● は未保存の印です。Ctrl+S で表示中の文書を保存できます。",
+        ],
+      },
+      {
         title: "表示を選ぶ",
         paragraphs: [
           "編集だけを行うときは「編集」、編集画面と仕上がりを並べるときは「分割」、仕上がりだけを見るときは「プレビュー」を使います。画面上部の「編集・分割・プレビュー」で切り替えられます。",
@@ -204,7 +221,7 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "ツールバー・ファイルパス・検索",
         paragraphs: [
-          "エディターヘッダーのボタンで、書式ツールバーの表示・非表示を切り替えられます。選択は保存され、次回も引き継がれます。",
+          "書式バーまたはメニューバーの右端にある矢印で、書式ツールバーの表示・非表示を切り替えられます。選択は保存され、次回も引き継がれます。",
           "書式アイコンにマウスを重ねるか、キーボードでフォーカスすると名前を確認できます。見出し・リスト・コードブロックはメニューから種類を選べます。",
           "現在のファイルパスは画面下部のステータスバーに表示されます。省略されている場合は、マウスを重ねると完全なパスを確認できます。",
           "「編集 → 検索」を選ぶかCtrl+Fを押します。もう一度「検索」をクリックするかEscapeを押すと閉じます。プレビューから検索すると、自動的に分割表示へ切り替わり、見える検索欄にフォーカスします。",
@@ -278,7 +295,10 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       },
     ],
     shortcuts: [
-      { action: "新規文書", keys: "Ctrl+N" },
+      { action: "新しいタブ", keys: "Ctrl+T / Ctrl+N" },
+      { action: "次のタブ / 前のタブ", keys: "Ctrl+Tab / Ctrl+Shift+Tab" },
+      { action: "1〜9番目のタブに移動", keys: "Ctrl+1〜9" },
+      { action: "タブを閉じる", keys: "Ctrl+W" },
       { action: "ファイルを開く", keys: "Ctrl+O" },
       { action: "保存", keys: "Ctrl+S" },
       { action: "名前を付けて保存", keys: "Ctrl+Shift+S" },

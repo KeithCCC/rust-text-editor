@@ -6,7 +6,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { EditorSelection, EditorState, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, WidgetType } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { prepareTableEditing, revealTableSelection, tableEditingExtension } from "../editor/tableEditingExtension";
 import { tableInput, tableRuntime } from "../editor/tableEditingState";
 import {
@@ -39,7 +39,10 @@ const documentHighlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: [tags.bool, tags.null, tags.keyword], color: "var(--json-literal)" },
 ]));
 
+const historyFields = { history: historyField };
+export type EditorSnapshot = { json: ReturnType<EditorState["toJSON"]>; fields: typeof historyFields };
 export type MarkdownEditorHandle = {
+  snapshot: () => EditorSnapshot | undefined;
   focus: () => void;
   preparePendingEdits: () => Promise<boolean>;
   selectRange: (start: number, end: number) => void;
@@ -49,6 +52,7 @@ export type MarkdownEditorHandle = {
 };
 
 type MarkdownEditorProps = {
+  snapshot?: EditorSnapshot;
   value: string;
   mode: EditorMode;
   themeMode: "system" | "light" | "dark";
@@ -311,7 +315,7 @@ function sourceHeadingExtension() {
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor(
-  { value, mode, themeMode, placeholder, readOnly = false, language = "en", onChange, onFormattingContextChange },
+  { value, snapshot, mode, themeMode, placeholder, readOnly = false, language = "en", onChange, onFormattingContextChange },
   ref,
 ) {
   const viewRef = useRef<EditorView | null>(null);
@@ -353,6 +357,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   );
 
   useImperativeHandle(ref, () => ({
+    snapshot() {
+      const state = viewRef.current?.state;
+      return state && { json: state.toJSON(historyFields), fields: historyFields };
+    },
     preparePendingEdits() {
       return viewRef.current ? prepareTableEditing(viewRef.current) : Promise.resolve(true);
     },
@@ -436,6 +444,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   return (
     <div className="markdown-editor" data-editor-mode={mode}>
       <CodeMirror
+        initialState={snapshot}
         value={value}
         height="100%"
         basicSetup={false}

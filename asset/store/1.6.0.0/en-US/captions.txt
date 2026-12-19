@@ -1,0 +1,8 @@
+01-tabs.png
+Switch between a schedule and a draft. A dot beside the tab name marks unsaved changes.
+
+02-diagram.png
+Keep reference notes in Preview and a Mermaid diagram in Split. Each tab remembers its view.
+
+03-focus.png
+Tabs disappear when only one document is open. Hide the formatting toolbar for even more writing space.

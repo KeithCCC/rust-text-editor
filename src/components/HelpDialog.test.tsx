@@ -43,6 +43,8 @@ describe("HelpDialog", () => {
     expect(html).toContain("Ctrl+S");
     expect(html).toContain("プレビューを切り替える");
     expect(html).toContain("Ctrl/Cmd+Alt+M");
+    expect(html).toContain("Ctrl+Tab");
+    expect(html).toContain("Ctrl+W");
     expect(html).not.toContain("Ctrl+Shift+V");
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
@@ -89,6 +91,8 @@ describe("HelpDialog", () => {
     expect(html).toContain("Ctrl+F");
     expect(html).toContain("Cycle Edit, Split, and Preview");
     expect(html).toContain("Ctrl/Cmd+Alt+M");
+    expect(html).toContain("Ctrl+Tab");
+    expect(html).toContain("Ctrl+W");
     expect(html).not.toContain("Ctrl+Shift+V");
     expect(html).toContain("Close How to use Koharu");
   });

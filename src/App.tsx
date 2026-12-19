@@ -1,3 +1,7 @@
+import { flushSync } from "react-dom";
+import { listen } from "@tauri-apps/api/event";
+import { createTab, fileKey, type Tab } from "./tabs";
+import { TabStrip } from "./components/TabStrip";
 import {
   lazy,
   Suspense,
@@ -25,7 +29,6 @@ import {
   LatestValue,
   installNativeCloseListener,
   installNativeDragDropListener,
-  resolveStartupRecoveryChoice,
   runCloseRequestSafely,
   runExclusiveDocumentAction,
   runSaveOperationSafely,
@@ -43,7 +46,6 @@ import { ViewModeSwitcher } from "./components/ViewModeSwitcher";
 import { logDebug } from "./debugLog";
 import {
   runApplicationCloseTransition,
-  runDocumentTransition,
   type UnsavedDecision,
 } from "./documentLifecycle";
 import { getDocumentSafetyText } from "./documentSafetyText";
@@ -65,11 +67,13 @@ import { handleMenuKeyDown } from "./menuKeyboard";
 import { shouldDismissMenuForPointerTarget } from "./menuBehavior";
 import type { FormattingContext, MarkdownCommand } from "./markdownFormatting";
 import { parseMarkdownOutline, type OutlineHeading } from "./markdownOutline";
-import { RecoveryDraftQueue, type RecoveryDraft } from "./recoveryDraftQueue";
+import { type RecoveryDraft } from "./recoveryDraftQueue";
 import { parseRecentFiles, removeRecentFile, updateRecentFiles } from "./recentFiles";
 import { isTauriRuntime } from "./tauriRuntime";
 import { synchronizeDocumentTitle } from "./documentTitleSync";
 import {
+  canonicalFile,
+  takeIncomingPaths,
   exportPdf,
   deleteRecoveryDraft,
   exitApp,
@@ -79,7 +83,6 @@ import {
   readRecoveryDraft,
   readTextFile,
   resolveRelativePath,
-  writeRecoveryDraft,
   writeTextFile,
 } from "./tauri";
 import type { FileProperties } from "./tauri";
@@ -185,7 +188,7 @@ const UI_TEXT = {
     showPreview: "Show Preview",
     hidePreview: "Hide Preview",
     dropToOpen: "Drop to open",
-    dropDescription: "Release one text file here.",
+    dropDescription: "Drop text files here to open them in tabs.",
     findText: "Find text",
     noSearch: "No search",
     previous: "Previous",
@@ -287,7 +290,7 @@ const UI_TEXT = {
     showPreview: "プレビューを表示",
     hidePreview: "プレビューを隠す",
     dropToOpen: "ドロップして開く",
-    dropDescription: "テキストファイルを1つここにドロップしてください。",
+    dropDescription: "ここにドロップするとファイルごとにタブで開きます。",
     findText: "検索語",
     noSearch: "検索なし",
     previous: "前へ",
@@ -393,13 +396,6 @@ function formatFileDate(value: number | null) {
   }).format(new Date(value));
 }
 
-function normalizeSelectedPath(selection: string | string[] | null) {
-  if (Array.isArray(selection)) {
-    return selection[0] ?? null;
-  }
-  return selection;
-}
-
 export default function App() {
   const initialDocument = useMemo(() => createUntitledDocument(), []);
   const [content, setContent] = useState(initialDocument.content);
@@ -493,7 +489,8 @@ export default function App() {
   const [excalidrawSession, setExcalidrawSession] = useState<ExcalidrawSession | null>(null);
   const [excalidrawDirty, setExcalidrawDirty] = useState(false);
   const [isUnsavedPromptOpen, setIsUnsavedPromptOpen] = useState(false);
-  const [startupRecoveryDraft, setStartupRecoveryDraft] = useState<RecoveryDraft | null>(null);
+  const [drafts, setDrafts] = useState<[string, RecoveryDraft][]>([]);
+  const [draftId, startupRecoveryDraft] = drafts[0] ?? [null, null];
   const [pendingStartupPath, setPendingStartupPath] = useState<string | null>(null);
   const [resumeStartupPathAfterRecovery, setResumeStartupPathAfterRecovery] = useState(false);
   const [isStartupResolutionPending, setIsStartupResolutionPending] = useState(isTauriRuntime);
@@ -517,9 +514,10 @@ export default function App() {
   const lastRecoveryWriteMsRef = useRef(0);
   const startupLoadedRef = useRef(false);
   const lastHandledEditorFocusSessionRef = useRef<number | null>(null);
-  const recoveryQueueRef = useRef(
-    new RecoveryDraftQueue(writeRecoveryDraft, deleteRecoveryDraft),
-  );
+  const [firstTab] = useState(() => createTab(editorMode));
+  const tabs = useRef([firstTab]);
+  const active = useRef(firstTab);
+  const recoveryQueueRef = useRef(firstTab.recovery);
   const actionGateRef = useRef(
     new DocumentActionGate(isTauriRuntime() ? ["startup"] : []),
   );
@@ -533,7 +531,7 @@ export default function App() {
   const latestExcalidrawDirtyRef = useRef(false);
   const latestCloseRequestRef = useRef<() => Promise<unknown>>(async () => false);
   const closeErrorReporterRef = useRef<(error: unknown) => void>(() => undefined);
-  const latestDroppedPathOpenRef = useRef<(path: string) => Promise<unknown>>(async () => false);
+  const latestDroppedPathOpenRef = useRef<(...paths: string[]) => Promise<unknown>>(async () => false);
   const dragDropErrorReporterRef = useRef<(error: unknown) => void>(() => undefined);
   const startupRecoveryDecisionInProgressRef = useRef(false);
 
@@ -569,7 +567,7 @@ export default function App() {
   const text = UI_TEXT[appLanguage];
   const formattingUi = getFormattingUi(appLanguage);
   const unsavedResourceNames = [
-    ...(modified ? [fileNameFromPath(currentFile)] : []),
+    ...(modified ? [currentFile || text.untitled + " " + (tabs.current.indexOf(active.current) + 1)] : []),
     ...(excalidrawDirty && excalidrawSession ? [fileNameFromPath(excalidrawSession.path)] : []),
   ].filter((name, index, names) => names.indexOf(name) === index);
   const safetyText = getDocumentSafetyText(
@@ -581,7 +579,7 @@ export default function App() {
     || isDirectSavePending
     || isRelativeLinkPreflightPending
     || isUnsavedPromptOpen;
-  const isDecisionModalOpen = isUnsavedPromptOpen || startupRecoveryDraft !== null;
+  const isDecisionModalOpen = isUnsavedPromptOpen || !!startupRecoveryDraft;
   const isFormattingDisabled = isDocumentSafetyActive || editorMode === "preview";
   latestDocumentRef.current.set({ content, currentFile, modified });
   const activePalette = themeMode === "dark" || (themeMode === "system" && systemDark) ? "dark" : "light";
@@ -683,31 +681,93 @@ export default function App() {
     recordRecentFile(path);
   }, [recordRecentFile]);
 
-  const resetDocument = useCallback(() => {
-    const next = createUntitledDocument();
-    latestDocumentRef.current.set({ content: next.content, currentFile: next.path, modified: next.modified });
-    latestDocumentSessionIdRef.current += 1;
-    setDocumentSessionId(latestDocumentSessionIdRef.current);
-    setContent(next.content);
-    setPreviewContent(next.content);
-    setCurrentFile(next.path);
-    setModified(next.modified);
-    setSearchQuery("");
-    setHasSearchSelection(false);
-    setFileProperties(null);
+  // Only the foreground document owns a mounted editor and preview.
+  const viewState = useRef({ editorMode, searchQuery, isNoteSearchVisible });
+  viewState.current = { editorMode, searchQuery, isNoteSearchVisible };
+  const captureTab = useCallback(() => {
+    const tab = active.current;
+    const state = viewState.current;
+    Object.assign(tab, latestDocumentRef.current.get(), {
+      mode: state.editorMode, query: state.searchQuery, searching: state.isNoteSearchVisible,
+      snapshot: editorRef.current?.snapshot(),
+      editorTop: editorRef.current?.getScrollElement()?.scrollTop ?? tab.editorTop,
+      previewTop: previewRef.current?.getScrollElement()?.scrollTop ?? tab.previewTop,
+    });
+    if (tab.modified && isTauriRuntime()) {
+      void tab.recovery.write({ schemaVersion: 1, documentPath: tab.currentFile,
+        content: tab.content, updatedMs: Date.now() }).catch(error => showError(safetyText.recoveryFailed, String(error)));
+    }
+  }, [showError, safetyText.recoveryFailed]);
+
+  const activate = useCallback((tab: Tab) => {
+    active.current = tab;
+    recoveryQueueRef.current = tab.recovery;
+    lastRecoveryWriteMsRef.current = 0;
+    const session = ++latestDocumentSessionIdRef.current;
+    latestDocumentRef.current.set({ currentFile: tab.currentFile, content: tab.content, modified: tab.modified });
+    flushSync(() => {
+      setDocumentSessionId(session);
+      setContent(tab.content);
+      setPreviewContent(tab.content);
+      setPreviewRefreshToken(token => token + 1);
+      setCurrentFile(tab.currentFile);
+      setModified(tab.modified);
+      setEditorMode(tab.mode);
+      setSearchQuery(tab.query);
+      setIsNoteSearchVisible(tab.searching);
+      setHasSearchSelection(false);
+      setActiveSearchIndex(0);
+      setFileProperties(null);
+      setActiveMenu(null);
+      setPdfExportStatus("");
+      setFormattingAnnouncement(EMPTY_FORMATTING_ANNOUNCEMENT);
+    });
+    requestAnimationFrame(() => {
+      if (latestDocumentSessionIdRef.current !== session) return;
+      const editor = editorRef.current?.getScrollElement();
+      const preview = previewRef.current?.getScrollElement();
+      if (editor) editor.scrollTop = tab.editorTop;
+      if (preview) preview.scrollTop = tab.previewTop;
+    });
   }, []);
+
+  const appendTab = useCallback((tab: Tab, reuseEmpty = false) => {
+    const previous = active.current;
+    const doc = latestDocumentRef.current.get();
+    if (reuseEmpty && !doc.currentFile && !doc.modified && !doc.content) {
+      tabs.current[tabs.current.indexOf(previous)] = tab;
+    } else {
+      captureTab();
+      tabs.current.push(tab);
+    }
+    activate(tab);
+  }, [activate, captureTab]);
 
   const openFilePath = useCallback(async (path: string, failure?: { title: string; onFailure?: () => void }) => {
     try {
-      const file = await readTextFile(path);
-      loadDocument(file.path, file.content);
+      const existing = (p: string) => tabs.current.find(t =>
+        fileKey(t === active.current ? latestDocumentRef.current.get().currentFile : t.currentFile) === fileKey(p));
+      let target = existing(path);
+      if (!target) {
+        const file = await readTextFile(path);
+        target = existing(file.path);
+        if (!target) {
+          appendTab(createTab(viewState.current.editorMode, file.path, file.content), true);
+          recordRecentFile(file.path);
+          return true;
+        }
+      }
+      if (target !== active.current) {
+        captureTab();
+        activate(target);
+      }
       return true;
     } catch (openError) {
       failure?.onFailure?.();
       showError(failure?.title ?? text.openFailed, openError instanceof Error ? openError.message : String(openError));
       return false;
     }
-  }, [loadDocument, showError, text.openFailed]);
+  }, [activate, appendTab, captureTab, recordRecentFile, showError, text.openFailed]);
 
   const reportSaveError = useCallback((saveError: unknown) => {
     showError(
@@ -718,7 +778,7 @@ export default function App() {
 
   const handleSaveAs = useCallback(() => runSaveOperationSafely(async () => {
     const documentBeforePicker = latestDocumentRef.current.get();
-    const selected = await save({
+    let selected = await save({
       defaultPath: defaultSaveAsPath(documentBeforePicker.currentFile),
       filters: [
         { name: "Markdown", extensions: ["md", "markdown"] },
@@ -729,6 +789,10 @@ export default function App() {
     if (!selected) return false;
 
     const latestDocument = latestDocumentRef.current.get();
+    if (isTauriRuntime()) selected = await canonicalFile(selected);
+    if (tabs.current.some(t => t !== active.current && fileKey(t.currentFile) === fileKey(selected))) {
+      throw new Error(appLanguage === "ja" ? "別のタブで開いているファイルです。" : "Already open in another tab.");
+    }
     await writeTextFile(selected, latestDocument.content);
     latestDocumentRef.current.set({ ...latestDocument, currentFile: selected, modified: false });
     setCurrentFile(selected);
@@ -736,7 +800,7 @@ export default function App() {
     await clearRecoverySafely();
     setModified(false);
     return true;
-  }, reportSaveError), [clearRecoverySafely, recordRecentFile, reportSaveError]);
+  }, reportSaveError), [appLanguage, clearRecoverySafely, recordRecentFile, reportSaveError]);
 
   const handleSave = useCallback(async () => {
     const latestDocument = latestDocumentRef.current.get();
@@ -766,24 +830,26 @@ export default function App() {
     actionGateRef.current.block("transition");
     setIsDocumentTransitionPending(true);
     try {
-      return await runDocumentTransition({
-        modified: latestDocumentRef.current.get().modified,
-        requestDecision: requestUnsavedDecision,
-        save: handleSave,
-        discardRecovery: () => clearRecoverySafely(true),
-        proceed,
-      });
+      return await proceed();
     } finally {
       transitionInProgressRef.current = false;
       actionGateRef.current.release("transition");
       setIsDocumentTransitionPending(false);
     }
-  }, [clearRecoverySafely, handleSave, preparePendingDocumentEdits, requestUnsavedDecision]);
+  }, [preparePendingDocumentEdits]);
 
-  const openDroppedPath = useCallback(
-    (path: string) => requestDocumentTransition(() => openFilePath(path)),
-    [openFilePath, requestDocumentTransition],
-  );
+  const switchTab = useCallback((target: Tab) => requestDocumentTransition(async () => {
+    if (target !== active.current && tabs.current.includes(target)) {
+      captureTab();
+      activate(target);
+    }
+    return true;
+  }), [requestDocumentTransition, captureTab, activate]);
+
+  const openDroppedPath = useCallback((...paths: string[]) => requestDocumentTransition(async () => {
+    for (const path of paths) await openFilePath(path);
+    return true;
+  }), [openFilePath, requestDocumentTransition]);
   const reportDragDropError = useCallback((dragDropError: unknown) => {
     showError(
       text.openFailed,
@@ -793,13 +859,37 @@ export default function App() {
   latestDroppedPathOpenRef.current = openDroppedPath;
   dragDropErrorReporterRef.current = reportDragDropError;
 
+  const [incoming, setIncoming] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    let off: (() => void) | undefined;
+    const accept = async () => {
+      if (disposed) return;
+      try {
+        const paths = await takeIncomingPaths();
+        if (paths?.length) setIncoming(list => [...list, ...paths]);
+      } catch (error) { dragDropErrorReporterRef.current(error); }
+    };
+    void listen("incoming-files", accept).then(unlisten => {
+      if (disposed) unlisten();
+      else { off = unlisten; void accept(); }
+    }).catch(error => dragDropErrorReporterRef.current(error));
+    return () => { disposed = true; off?.(); };
+  }, []);
+  useEffect(() => {
+    if (!incoming.length || isDocumentSafetyActive || excalidrawSession || isHelpOpen || isAppearanceSettingsOpen) return;
+    void openDroppedPath(...incoming).then(opened => {
+      if (opened) setIncoming(list => list.slice(incoming.length));
+    });
+  }, [incoming, isDocumentSafetyActive, excalidrawSession, isHelpOpen, isAppearanceSettingsOpen, openDroppedPath]);
+
   const handleNew = useCallback(async () => {
     await requestDocumentTransition(async () => {
-      resetDocument();
-      setEditorMode("edit");
+      appendTab(createTab("edit"));
       return true;
     });
-  }, [requestDocumentTransition, resetDocument]);
+  }, [requestDocumentTransition, appendTab]);
 
   const handleOpen = useCallback(async () => {
     if (!(await preparePendingDocumentEdits())
@@ -807,20 +897,18 @@ export default function App() {
       || openDialogInProgressRef.current) return;
     openDialogInProgressRef.current = true;
     try {
-      const selected = normalizeSelectedPath(await open({
-        multiple: false,
+      const selected = await open({
+        multiple: true,
         filters: [
           { name: "Text files", extensions: ["txt", "md", "markdown", "json", "csv", "log"] },
           { name: "All files", extensions: ["*"] },
         ],
-      }));
-      if (selected) {
-        await requestDocumentTransition(() => openFilePath(selected));
-      }
+      });
+      if (selected) await openDroppedPath(...(Array.isArray(selected) ? selected : [selected]));
     } finally {
       openDialogInProgressRef.current = false;
     }
-  }, [openFilePath, preparePendingDocumentEdits, requestDocumentTransition]);
+  }, [openDroppedPath, preparePendingDocumentEdits]);
 
   const reportCloseError = useCallback((closeError: unknown) => {
     showError(
@@ -829,37 +917,65 @@ export default function App() {
     );
   }, [showError, text.exit]);
 
-  const requestAppClose = useCallback(async () => {
-    if (!(await preparePendingDocumentEdits()) || actionGateRef.current.isBlocked()) return false;
-    return runCloseRequestSafely(
-      async () => {
-        if (transitionInProgressRef.current) return false;
-        transitionInProgressRef.current = true;
-        actionGateRef.current.block("transition");
-        setIsDocumentTransitionPending(true);
-        try {
-          return await runApplicationCloseTransition({
-            markdownModified: latestDocumentRef.current.get().modified,
-            diagramDirty: latestExcalidrawDirtyRef.current,
-            requestDecision: requestUnsavedDecision,
-            saveDiagram: async () => excalidrawEditorRef.current?.save() ?? false,
-            saveMarkdown: handleSave,
-            discardMarkdownRecovery: () => clearRecoverySafely(true),
-            proceed: async () => {
-              await saveCurrentWindowState();
-              if (isTauriRuntime()) await exitApp();
-              else window.close();
-            },
-          });
-        } finally {
-          transitionInProgressRef.current = false;
-          actionGateRef.current.release("transition");
-          setIsDocumentTransitionPending(false);
+  const closeTab = useCallback((tab: Tab) => requestDocumentTransition(async () => {
+    if (!tabs.current.includes(tab)) return false;
+    if (tab !== active.current) {
+      captureTab();
+      activate(tab);
+    }
+    if (latestDocumentRef.current.get().modified) {
+      const decision = await requestUnsavedDecision();
+      if (decision === "cancel" || (decision === "save" && !(await handleSave()))) return false;
+      if (decision === "discard") {
+        try { await clearRecoverySafely(true); } catch { return false; }
+      }
+    }
+    const index = tabs.current.indexOf(tab);
+    tabs.current.splice(index, 1);
+    if (!tabs.current.length) tabs.current.push(createTab("edit"));
+    activate(tabs.current[Math.min(index, tabs.current.length - 1)]);
+    return true;
+  }), [activate, captureTab, clearRecoverySafely, handleSave, requestDocumentTransition, requestUnsavedDecision]);
+
+  const requestAppClose = useCallback(async () => runCloseRequestSafely(() =>
+    requestDocumentTransition(async () => {
+      const pendingDiscard: Tab[] = [];
+      const current = active.current;
+      const order = [current, ...tabs.current.filter(t => t !== current && t.modified)];
+      for (const tab of order) {
+        if (tab !== current) {
+          captureTab();
+          activate(tab);
         }
-      },
-      reportCloseError,
-    );
-  }, [clearRecoverySafely, handleSave, preparePendingDocumentEdits, reportCloseError, requestUnsavedDecision]);
+        const ok = await runApplicationCloseTransition({
+          markdownModified: latestDocumentRef.current.get().modified,
+          diagramDirty: tab === current && latestExcalidrawDirtyRef.current,
+          requestDecision: requestUnsavedDecision,
+          saveDiagram: async () => excalidrawEditorRef.current?.save() ?? false,
+          saveMarkdown: handleSave,
+          discardMarkdownRecovery: async () => { pendingDiscard.push(tab); },
+          proceed: async () => {},
+        });
+        if (!ok) return false;
+      }
+      // Keep all drafts until every prompt has been accepted.
+      try {
+        for (const tab of pendingDiscard) await tab.recovery.clear();
+        await saveCurrentWindowState();
+        if (isTauriRuntime()) await exitApp();
+        else window.close();
+        return true;
+      } catch (error) {
+        for (const tab of pendingDiscard) {
+          tab.recovery.resume();
+          const doc = tab === active.current ? latestDocumentRef.current.get() : tab;
+          await tab.recovery.write({ schemaVersion: 1, documentPath: doc.currentFile,
+            content: doc.content, updatedMs: Date.now() });
+        }
+        throw error;
+      }
+    }), reportCloseError),
+  [activate, captureTab, handleSave, requestDocumentTransition, reportCloseError, requestUnsavedDecision]);
   latestCloseRequestRef.current = requestAppClose;
   closeErrorReporterRef.current = reportCloseError;
 
@@ -1082,27 +1198,16 @@ export default function App() {
     if (!draft) return;
     startupRecoveryDecisionInProgressRef.current = true;
     try {
-      const resolved = await resolveStartupRecoveryChoice(
-        recover,
-        () => {
-          recoveryQueueRef.current.resume();
-          latestDocumentRef.current.set({
-            content: draft.content,
-            currentFile: draft.documentPath,
-            modified: true,
-          });
-          latestDocumentSessionIdRef.current += 1;
-          setDocumentSessionId(latestDocumentSessionIdRef.current);
-          setContent(draft.content);
-          setPreviewContent(draft.content);
-          setCurrentFile(draft.documentPath);
-          setModified(true);
-        },
-        () => clearRecoverySafely(true),
-        () => setStartupRecoveryDraft(null),
-      );
-      if (!resolved) return;
-
+      if (recover) {
+        const duplicate = draft.documentPath && tabs.current.some(t =>
+          fileKey(t.currentFile) === fileKey(draft.documentPath));
+        appendTab(createTab(viewState.current.editorMode, duplicate ? null : draft.documentPath,
+          draft.content, draftId, true), true);
+      } else {
+        await deleteRecoveryDraft(draftId);
+      }
+      setDrafts(drafts.slice(1));
+      if (drafts.length > 1) return;
       if (pendingStartupPath) {
         if (recover) {
           setResumeStartupPathAfterRecovery(true);
@@ -1123,11 +1228,10 @@ export default function App() {
         text.startupOpenFailed,
         startupError instanceof Error ? startupError.message : String(startupError),
       );
-      completeStartupResolution();
     } finally {
       startupRecoveryDecisionInProgressRef.current = false;
     }
-  }, [clearRecoverySafely, completeStartupResolution, openFilePath, pendingStartupPath, requestDocumentTransition, showError, startupRecoveryDraft, text.startupOpenFailed]);
+  }, [appendTab, drafts, draftId, completeStartupResolution, openFilePath, pendingStartupPath, requestDocumentTransition, showError, startupRecoveryDraft, text.startupOpenFailed]);
 
   const openNoteSearch = useCallback(() => {
     if (editorMode === "preview") setEditorMode("split");
@@ -1343,7 +1447,8 @@ export default function App() {
     }
     const elapsed = Date.now() - lastRecoveryWriteMsRef.current;
     const delay = Math.min(2000, Math.max(0, 30_000 - elapsed));
-    const scheduledWrite = recoveryQueueRef.current.scheduleWrite({
+    const queue = recoveryQueueRef.current;
+    const scheduledWrite = queue.scheduleWrite({
       schemaVersion: 1,
       documentPath: currentFile,
       content,
@@ -1351,7 +1456,7 @@ export default function App() {
     });
     const timer = window.setTimeout(() => {
       void scheduledWrite().then((wrote) => {
-        if (wrote) lastRecoveryWriteMsRef.current = Date.now();
+        if (wrote && queue === recoveryQueueRef.current) lastRecoveryWriteMsRef.current = Date.now();
       }, (recoveryError) => {
         showError(
           safetyText.recoveryFailed,
@@ -1360,7 +1465,7 @@ export default function App() {
       });
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [content, currentFile, modified, safetyText.recoveryFailed, showError]);
+  }, [content, currentFile, modified, documentSessionId, safetyText.recoveryFailed, showError]);
 
   useEffect(() => {
     if (!isTauriRuntime() || startupLoadedRef.current) return;
@@ -1375,8 +1480,8 @@ export default function App() {
     void Promise.all([recovery, getStartupFilePath()])
       .then(async ([draft, startupPath]) => {
         setPendingStartupPath(startupPath);
-        if (draft) {
-          setStartupRecoveryDraft(draft);
+        if (draft?.length) {
+          setDrafts(draft);
           return;
         }
         if (startupPath) {
@@ -1457,7 +1562,7 @@ export default function App() {
         if (isPrimaryShortcut(event, "s")) {
           // Saving waits for compositionend through preparePendingDocumentEdits.
         } else {
-          const isAppShortcut = ["n", "o", "f", "b", "i"]
+          const isAppShortcut = ["n", "t", "w", "Tab", "o", "f", "b", "i"]
             .some((key) => isPrimaryShortcut(event, key))
             || ((event.ctrlKey || event.metaKey) && event.altKey && event.key.toLowerCase() === "m");
           if (isAppShortcut) event.preventDefault();
@@ -1474,7 +1579,19 @@ export default function App() {
         return;
       }
 
-      if (isPrimaryShortcut(event, "n")) {
+      if (excalidrawSession || isAppearanceSettingsOpen || fileProperties) return;
+      if (isPrimaryShortcut(event, "w")) {
+        event.preventDefault();
+        void closeTab(active.current);
+      } else if (isPrimaryShortcut(event, "Tab") ||
+          ((event.ctrlKey || event.metaKey) && !event.altKey && /^[1-9]$/.test(event.key))) {
+        event.preventDefault();
+        const list = tabs.current;
+        const index = isPrimaryShortcut(event, "Tab")
+          ? (list.indexOf(active.current) + (event.shiftKey ? -1 : 1) + list.length) % list.length
+          : Number(event.key) - 1;
+        if (list[index]) void switchTab(list[index]);
+      } else if (isPrimaryShortcut(event, "n") || isPrimaryShortcut(event, "t")) {
         event.preventDefault();
         handleNew();
       } else if (isPrimaryShortcut(event, "o")) {
@@ -1506,7 +1623,7 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editorMode, handleBold, handleItalic, handleNew, handleOpen, handleSaveAction, handleSaveAsAction, isHelpOpen, openNoteSearch, selectEditorMode]);
+  }, [closeTab, switchTab, excalidrawSession, isAppearanceSettingsOpen, fileProperties, editorMode, handleBold, handleItalic, handleNew, handleOpen, handleSaveAction, handleSaveAsAction, isHelpOpen, openNoteSearch, selectEditorMode]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -1563,8 +1680,14 @@ export default function App() {
       editor.removeEventListener("scroll", syncFromEditor);
       preview.removeEventListener("scroll", syncFromPreview);
     };
-  }, [isSplitMode, previewContent]);
+  }, [isSplitMode, previewContent, documentSessionId, previewRefreshToken]);
 
+  const tabLabel = (tab: Tab) => {
+    const path = tab === active.current ? currentFile : tab.currentFile;
+    return path ? fileNameFromPath(path) : text.untitled + " " + (tabs.current.indexOf(tab) + 1);
+  };
+  const newTabLabel = appLanguage === "ja" ? "新しいタブ" : "New tab";
+  const closeTabLabel = appLanguage === "ja" ? "タブを閉じる" : "Close tab";
   return (
     <main
       className="app-shell"
@@ -1588,11 +1711,12 @@ export default function App() {
       }}
     >
       <header className="app-header">
-        <nav className="menubar-shell" aria-label="Application menu" ref={menubarRef} onKeyDown={(event) => handleMenuKeyDown<MenuId>(event, setActiveMenu)}>
+        <nav onClick={e => { if (!(e.target as HTMLElement).closest(".menu-root")) setActiveMenu(null); }} data-restore-toolbar={isEditorVisible && !isFormattingToolbarVisible} className="menubar-shell" aria-label="Application menu" ref={menubarRef} onKeyDown={(event) => handleMenuKeyDown<MenuId>(event, setActiveMenu)}>
           <div className="menu-root" data-menu-id="file" data-open={activeMenu === "file"} onMouseEnter={() => activeMenu && setActiveMenu("file")}>
             <button className="menu-title" aria-haspopup="menu" aria-expanded={activeMenu === "file"} onClick={() => setActiveMenu((menu) => (menu === "file" ? null : "file"))}>{text.file}</button>
             <div className="menu-popover" role="menu">
               <button role="menuitem" onClick={() => runMenuAction(handleNew)}>{text.new} <kbd>Ctrl+N</kbd></button>
+              <button role="menuitem" onClick={() => runMenuAction(() => closeTab(active.current))}>{closeTabLabel} <kbd>Ctrl+W</kbd></button>
               <button role="menuitem" onClick={() => runMenuAction(handleOpen)}>{text.open} <kbd>Ctrl+O</kbd></button>
               <button role="menuitem" aria-label={text.recentFiles} aria-expanded={isRecentFilesOpen} aria-controls="recent-files-group" onClick={() => setIsRecentFilesOpen((visible) => !visible)}>{text.recentFiles}<span aria-hidden="true">{isRecentFilesOpen ? "▴" : "▾"}</span></button>
               {isRecentFilesOpen && <div id="recent-files-group" className="recent-files-group" role="group" aria-label={text.recentFiles}>
@@ -1703,6 +1827,10 @@ export default function App() {
             </div>
           </div>
 
+          <TabStrip tabs={tabs.current} active={active.current} label={tabLabel}
+            file={currentFile} dirty={modified} disabled={isDocumentSafetyActive}
+            newLabel={newTabLabel} closeLabel={closeTabLabel} language={appLanguage}
+            onNew={handleNew} onClose={closeTab} onSelect={switchTab} />
           <ViewModeSwitcher
             mode={editorMode}
             labels={{ edit: text.editMode, split: text.splitMode, preview: text.previewMode }}
@@ -1762,7 +1890,9 @@ export default function App() {
                 title={isFormattingToolbarVisible ? text.hideFormattingToolbar : text.showFormattingToolbar}
                 onClick={toggleFormattingToolbar}
               >
-                <span aria-hidden="true">{isFormattingToolbarVisible ? "−" : "+"}</span>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                  <path d={isFormattingToolbarVisible ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5"}/>
+                </svg>
                 <span className="formatting-toolbar-toggle-label">
                   {isFormattingToolbarVisible ? text.hideFormattingToolbar : text.showFormattingToolbar}
                 </span>
@@ -1824,6 +1954,7 @@ export default function App() {
             <MarkdownEditor
               key={documentSessionId}
               ref={editorRef}
+              snapshot={active.current.snapshot}
               value={content}
               mode="source"
               themeMode={themeMode}
@@ -2033,7 +2164,7 @@ export default function App() {
       {startupRecoveryDraft && (
         <DecisionDialog
           title={safetyText.recoveryTitle}
-          message={safetyText.recoveryMessage}
+          message={(startupRecoveryDraft.documentPath || text.untitled) + " — " + safetyText.recoveryMessage}
           actions={[
             { id: "recover", label: safetyText.recover, emphasis: "primary" },
             { id: "discard", label: safetyText.discardRecovery, emphasis: "danger" },

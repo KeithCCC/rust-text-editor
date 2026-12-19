@@ -72,19 +72,66 @@ fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("Failed to resolve Koharu app-data directory: {error}"))
 }
 
-#[tauri::command]
-pub fn read_recovery_draft(app: AppHandle) -> Result<Option<RecoveryDraft>, String> {
-    read_at(&app_data_dir(&app)?)
+fn tab_dir(base: &Path, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err("Invalid draft ID".into());
+    }
+    Ok(base.join("tabs").join(id))
+}
+
+fn read_tabs(base: &Path) -> Result<Vec<(String, RecoveryDraft)>, String> {
+    // Move the 1.5 single-document draft once, on the same volume. A recovered
+    // legacy document then follows the same save/discard path as every tab.
+    let legacy = draft_path(base);
+    if legacy.is_file() {
+        let mut id = String::from("00000000-0000-4000-8000-000000000000");
+        while draft_path(&tab_dir(base, &id)?).exists() {
+            id.push('0');
+        }
+        let dest = draft_path(&tab_dir(base, &id)?);
+        fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::rename(legacy, dest).map_err(|e| e.to_string())?;
+    }
+    let root = base.join("tabs");
+    if !root.exists() {
+        return Ok(vec![]);
+    }
+    let mut drafts = vec![];
+    for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let id = entry.file_name().to_string_lossy().into_owned();
+        let Ok(dir) = tab_dir(base, &id) else {
+            continue;
+        };
+        if let Some(draft) = read_at(&dir)? {
+            drafts.push((id, draft));
+        }
+    }
+    drafts.sort_by_key(|(_, d)| d.updated_ms);
+    Ok(drafts)
 }
 
 #[tauri::command]
-pub fn write_recovery_draft(app: AppHandle, draft: RecoveryDraft) -> Result<(), String> {
-    write_at(&app_data_dir(&app)?, &draft)
+pub fn read_recovery_draft(app: AppHandle) -> Result<Vec<(String, RecoveryDraft)>, String> {
+    read_tabs(&app_data_dir(&app)?)
 }
 
 #[tauri::command]
-pub fn delete_recovery_draft(app: AppHandle) -> Result<(), String> {
-    delete_at(&app_data_dir(&app)?)
+pub fn write_recovery_draft(
+    app: AppHandle,
+    id: String,
+    draft: RecoveryDraft,
+) -> Result<(), String> {
+    write_at(&tab_dir(&app_data_dir(&app)?, &id)?, &draft)
+}
+
+#[tauri::command]
+pub fn delete_recovery_draft(app: AppHandle, id: String) -> Result<(), String> {
+    let dir = tab_dir(&app_data_dir(&app)?, &id)?;
+    delete_at(&dir)?;
+    let _ = fs::remove_dir(dir.join("recovery"));
+    let _ = fs::remove_dir(dir);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -99,6 +146,41 @@ mod tests {
             content: content.to_string(),
             updated_ms: 42,
         }
+    }
+
+    #[test]
+    fn upgrade_preserves_a_legacy_draft_exactly_once() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let old = draft(None, "unsaved in 1.5");
+        write_at(root, &old).unwrap();
+        let other = super::tab_dir(root, "a").unwrap();
+        write_at(&other, &draft(None, "new tab")).unwrap();
+        let first = super::read_tabs(root).unwrap();
+        let second = super::read_tabs(root).unwrap();
+        assert_eq!(first.len(), 2);
+        assert_eq!(second.len(), 2);
+        assert!(!draft_path(root).exists());
+        let (id, _) = second.iter().find(|(_, d)| *d == old).unwrap();
+        delete_at(&super::tab_dir(root, id).unwrap()).unwrap();
+        assert_eq!(super::read_tabs(root).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn tab_recovery_is_independent() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        assert!(super::tab_dir(root, "../escape").is_err());
+        let a = super::tab_dir(root, "a").unwrap();
+        let b = super::tab_dir(root, "b").unwrap();
+        write_at(&a, &draft(None, "first")).unwrap();
+        write_at(&b, &draft(None, "second")).unwrap();
+        assert_eq!(super::read_tabs(root).unwrap().len(), 2);
+        delete_at(&a).unwrap();
+        assert_eq!(
+            super::read_tabs(root).unwrap(),
+            vec![("b".into(), draft(None, "second"))]
+        );
     }
 
     #[test]

@@ -1,0 +1,7 @@
+Open multiple Markdown files in one Koharu window.
+
+Click + or press Ctrl+T to open a tab. Switch from a draft to your notes and come back to the same cursor position. Each tab keeps its own undo history and view mode, so your notes can stay in Preview while you write in Edit.
+
+A dot marks tabs with unsaved changes. Press Ctrl+S to save the current document.
+
+Tabs share the menu row and disappear when only one document is open. The formatting toolbar is about half as tall, leaving more room for your writing.

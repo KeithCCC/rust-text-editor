@@ -32,15 +32,23 @@ export function writeBinaryFile(path: string, content: number[]) {
 }
 
 export function readRecoveryDraft() {
-  return invoke<RecoveryDraft | null>("read_recovery_draft");
+  return invoke<[string, RecoveryDraft][]>("read_recovery_draft");
 }
 
-export function writeRecoveryDraft(draft: RecoveryDraft) {
-  return invoke<void>("write_recovery_draft", { draft });
+export function writeRecoveryDraft(draft: RecoveryDraft, id: string) {
+  return invoke<void>("write_recovery_draft", { draft, id });
 }
 
-export function deleteRecoveryDraft() {
-  return invoke<void>("delete_recovery_draft");
+export function deleteRecoveryDraft(id: string) {
+  return invoke<void>("delete_recovery_draft", { id });
+}
+
+export function canonicalFile(path: string) {
+  return invoke<string>("canonical_file", { path });
+}
+
+export function takeIncomingPaths() {
+  return invoke<string[]>("take_incoming_paths");
 }
 
 export function getFileProperties(path: string) {

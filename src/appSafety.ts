@@ -129,7 +129,7 @@ export type NativeDragDropEvent = {
     | { type: "leave" };
 };
 
-type OpenDroppedPath = (path: string) => Promise<unknown>;
+type OpenDroppedPath = (path: string, ...more: string[]) => Promise<unknown>;
 type RegisterNativeDragDropListener = (
   listener: (event: NativeDragDropEvent) => void,
 ) => Promise<() => void>;
@@ -159,7 +159,7 @@ export function installNativeDragDropListener(
 
       const path = payload.paths[0];
       if (!path) return;
-      void getLatestOpenPath()(path).catch(reportError);
+      void getLatestOpenPath()(path, ...payload.paths.slice(1)).catch(reportError);
     } catch (eventError) {
       reportError(eventError);
     }

@@ -19,6 +19,7 @@ const tauriMocks = vi.hoisted(() => ({
   getDebugLogPath: vi.fn(),
   getFileProperties: vi.fn(),
   getStartupFilePath: vi.fn(),
+  takeIncomingPaths: vi.fn(async () => []),
   openFileInNewInstance: vi.fn(),
   readExcalidrawFile: vi.fn(),
   readRecoveryDraft: vi.fn(),
@@ -249,9 +250,9 @@ describe("document session safety", () => {
     else window.localStorage.removeItem("koharu-startup-mode");
     const path = "C:\\notes\\startup.md";
     tauriMocks.getStartupFilePath.mockResolvedValueOnce(action === "Recover" ? null : path);
-    tauriMocks.readRecoveryDraft.mockResolvedValueOnce(action === "file" ? null : {
+    tauriMocks.readRecoveryDraft.mockResolvedValueOnce(action === "file" ? [] : [["a", {
       schemaVersion: 1, documentPath: null, content: "draft", updatedMs: 1,
-    });
+    }]]);
     if (action !== "Recover") tauriMocks.readTextFile.mockResolvedValueOnce({ path, content: "file" });
     await remountApp();
     if (action !== "file") await click(button(action, container.querySelector('[role="dialog"]')!));
@@ -545,7 +546,7 @@ describe("document session safety", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("File not found");
   });
 
-  it("waits for an unsaved-decision dialog before focusing the successfully opened editor", async () => {
+  it("preserves the dirty tab without prompting when opening a second file", async () => {
     dialogMocks.open.mockResolvedValueOnce("C:\\notes\\after-dialog.md");
     tauriMocks.readTextFile.mockResolvedValueOnce({
       path: "C:\\notes\\after-dialog.md",
@@ -558,11 +559,9 @@ describe("document session safety", () => {
 
     await shortcut(previousEditor, "o");
 
-    const dialog = container.querySelector<HTMLElement>('[role="dialog"]');
-    if (!dialog) throw new Error("Unsaved-decision dialog not found");
-    expect(document.activeElement).toBe(button("Cancel", dialog));
-
-    await click(button("Don't Save", dialog));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelectorAll(".doc-tab")).toHaveLength(2);
+    expect(container.querySelector(".tab-dirty")).not.toBeNull();
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 25));
     });
@@ -706,14 +705,14 @@ describe("document session safety", () => {
     expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe("edit");
   });
 
-  it("preserves Preview and the current document when New is canceled", async () => {
+  it("preserves Preview and the current document when tab close is canceled", async () => {
     await shortcut(window, "b");
     const contentBeforeNew = editorContent();
     const switcher = container.querySelector<HTMLElement>(".view-mode-switcher");
     if (!switcher) throw new Error("View mode switcher not found");
     await click(button("Preview", switcher));
 
-    await shortcut(window, "n");
+    await shortcut(window, "w");
     const dialog = container.querySelector<HTMLElement>('[role="dialog"]');
     if (!dialog) throw new Error("Unsaved-decision dialog not found");
     await click(button("Cancel", dialog));
@@ -901,8 +900,7 @@ describe("document session safety", () => {
 
   it("does not open Help while an unsaved-decision dialog owns the modal layer", async () => {
     await shortcut(window, "b");
-    dialogMocks.open.mockResolvedValueOnce("C:\\notes\\decision-first.md");
-    await shortcut(window, "o");
+    await shortcut(window, "w");
     const cancel = button("Cancel");
     expect(document.activeElement).toBe(cancel);
 
@@ -918,13 +916,12 @@ describe("document session safety", () => {
 
   it("closes Help before a new unsaved-decision dialog takes focus", async () => {
     await shortcut(window, "b");
-    dialogMocks.open.mockResolvedValueOnce("C:\\notes\\decision-after-help.md");
     await openHelpFromMenu();
     await click(button("File"));
     const fileMenu = container.querySelector<HTMLElement>('.menu-root[data-open="true"] .menu-popover');
     if (!fileMenu) throw new Error("File menu not found");
     const openItem = Array.from(fileMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'))
-      .find((candidate) => candidate.textContent?.startsWith("Open"));
+      .find((candidate) => candidate.textContent?.startsWith("Close tab"));
     if (!openItem) throw new Error("Open menu item not found");
 
     await click(openItem);
@@ -935,5 +932,55 @@ describe("document session safety", () => {
     expect(container.querySelector('#help-dialog-title')).toBeNull();
     expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.activeElement).toBe(button("Cancel"));
+  });
+
+  it("keeps undo, redo, selection and view mode independent across tabs", async () => {
+    await shortcut(window, "b");
+    const first = editorContent();
+    expect(first).toContain("**");
+    await click(button("Split", container.querySelector(".view-mode-switcher")!));
+    await shortcut(window, "t");
+    expect(editorContent()).toBe("");
+    await shortcut(window, "i");
+    const other = editorContent();
+    await shortcut(window, "Tab", { shiftKey: true });
+    expect(editorContent()).toBe(first);
+    expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe("split");
+    await shortcut(container.querySelector(".cm-content")!, "z");
+    expect(editorContent()).toBe("");
+    await shortcut(window, "2");
+    expect(editorContent()).toBe(other);
+    await shortcut(window, "1");
+    await shortcut(container.querySelector(".cm-content")!, "y");
+    expect(editorContent()).toBe(first);
+  });
+
+  it("opens ten files, reuses duplicates and returns to one tab without a strip", async () => {
+    const files = Array.from({ length: 10 }, (_, i) => "C:\\a\\" + i + ".md");
+    dialogMocks.open.mockResolvedValueOnce([...files, "c:/A/1.md"]);
+    tauriMocks.readTextFile.mockImplementation(async (path: string) => ({ path, content: path }));
+    await shortcut(window, "o");
+    expect(container.querySelectorAll(".doc-tab")).toHaveLength(10);
+    expect(editorContent()).toBe(files[1]);
+    expect(container.querySelectorAll(".cm-editor")).toHaveLength(1);
+    for (let i = 0; i < 9; i++) await shortcut(window, "w");
+    expect(container.querySelector(".tab-rail")).toBeNull();
+    expect(editorContent()).toBe(files[0]);
+  });
+
+  it("retains both drafts if exit is canceled on the second decision", async () => {
+    await shortcut(window, "b");
+    const first = editorContent();
+    await shortcut(window, "n");
+    await shortcut(window, "i");
+    const second = editorContent();
+    await click(button("File"));
+    await click(button("Exit"));
+    await click(button("Don't Save"));
+    await click(button("Cancel"));
+    expect(tauriMocks.deleteRecoveryDraft).not.toHaveBeenCalled();
+    expect(editorContent()).toBe(first);
+    await shortcut(window, "2");
+    expect(editorContent()).toBe(second);
   });
 });

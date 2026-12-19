@@ -201,7 +201,7 @@ describe("App table editing lifecycle", () => {
     const cell = tableCell();
     startComposition(cell, "日本語");
 
-    await shortcut(cell, "n");
+    await shortcut(cell, "w");
     expect(container.querySelector('[role="dialog"]')).toBeNull();
 
     await endComposition(cell);

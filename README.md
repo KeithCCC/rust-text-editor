@@ -1,6 +1,6 @@
 # Koharu and Hotaru
 
-Koharu is the recommended app for regular users. It is a focused, single-file Markdown editor built as a Tauri desktop application with a React and TypeScript frontend.
+Koharu is the recommended app for regular users. It is a focused Markdown editor with tabs built as a Tauri desktop application with a React and TypeScript frontend.
 
 Koharu is the application being prepared for Microsoft Store publication under the Daily AI Lab brand.
 
@@ -14,7 +14,7 @@ Use **Hotaru** if you are interested in experimental notebook or vault workflows
 
 ## Koharu Features
 
-- Single-file Markdown editing with CodeMirror.
+- Tabbed Markdown editing with CodeMirror. Each tab retains its own undo history, cursor position and view mode.
 - Open, save, Save As, drag-and-drop open, and startup file support.
 - Choose **View > Display settings > Startup mode** to start in Edit (default), Split, Preview, or the last selected mode. The outline starts closed.
 - GitHub-flavored Markdown preview support.
@@ -36,7 +36,7 @@ Use **Hotaru** if you are interested in experimental notebook or vault workflows
 
 1. Choose **File > New** to create a document, or **File > Open** to open an existing Markdown or text file.
 2. Use **Edit** for writing, **Split** to see the editor and rendered result together, or **Preview** to see only the rendered result.
-3. Use the control in the editor header to show or hide the formatting toolbar. Koharu remembers this choice. The current file path is shown in the bottom status bar; hover it to see the full path when it is truncated.
+3. Use the arrow at the right edge of the toolbar or menu bar to show or hide the formatting toolbar. Koharu remembers this choice. The current file path is shown in the bottom status bar; hover it to see the full path when it is truncated.
 4. Choose **Edit > Search** or press `Ctrl+F` to search the document. Click **Search** again or press `Escape` to close it. If you start from Preview, Koharu automatically switches to Split and focuses the visible search field.
 
 ## Hotaru Direction
@@ -101,7 +101,7 @@ The repository has moved from the original Hotaru direction toward Koharu as the
 
 # Koharu と Hotaru
 
-Koharu は、一般ユーザーにおすすめするアプリです。Tauri デスクトップアプリとして作られた、単一ファイル向けのシンプルな Markdown エディタです。フロントエンドには React と TypeScript を使っています。
+Koharu は、一般ユーザーにおすすめするアプリです。Tauri デスクトップアプリとして作られた、タブで文書を切り替えられるシンプルな Markdown エディタです。フロントエンドには React と TypeScript を使っています。
 
 Hotaru は、このプロジェクトのより実験的なラインです。Vault 形式のノート管理、バックリンク、タグ、Wiki リンクなど、ナレッジベース寄りのワークフローを試すためのものです。リポジトリ内には Hotaru 時代のバックエンドコードや名前が一部残っていますが、現在のパッケージ対象アプリは Koharu です。
 
@@ -113,7 +113,7 @@ Vault やノートブック的な使い方、実験的なナレッジ管理機�
 
 ## Koharu の機能
 
-- CodeMirror による単一ファイル Markdown 編集。
+- CodeMirror による Markdown 編集。タブごとに編集履歴、カーソル位置、表示モードを保持します。
 - 開く、保存、名前を付けて保存、ドラッグ＆ドロップで開く、起動時ファイル指定に対応。
 - **表示 → 表示設定 → 起動時のモード** で「編集」（既定）、「分割」、「プレビュー」、「前回選択したモード」から選べます。アウトラインは起動時に閉じます。
 - GitHub Flavored Markdown のプレビュー対応。
@@ -135,7 +135,7 @@ Vault やノートブック的な使い方、実験的なナレッジ管理機�
 
 1. **「ファイル」→「新規」**で文書を作るか、**「ファイル」→「開く」**で既存のMarkdownファイルまたはテキストファイルを開きます。
 2. 文章を書くときは**編集**、編集画面と仕上がりを並べるときは**分割**、仕上がりだけを見るときは**プレビュー**を選びます。
-3. エディターヘッダーのボタンで書式ツールバーの表示・非表示を切り替えられます。この設定は次回も引き継がれます。現在のファイルパスは画面下部のステータスバーに表示され、省略されている場合はマウスを重ねると完全なパスを確認できます。
+3. 書式バーまたはメニューバーの右端にある矢印で書式ツールバーの表示・非表示を切り替えられます。この設定は次回も引き継がれます。現在のファイルパスは画面下部のステータスバーに表示され、省略されている場合はマウスを重ねると完全なパスを確認できます。
 4. **「編集 → 検索」**を選ぶか`Ctrl+F`を押すと、文書内を検索できます。もう一度**「検索」**をクリックするか`Escape`を押すと閉じます。プレビューから検索した場合は自動的に分割表示へ切り替わり、見える検索欄にフォーカスします。
 
 ## Hotaru の方向性
