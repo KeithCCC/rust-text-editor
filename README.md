@@ -16,7 +16,7 @@ Use **Hotaru** if you are interested in experimental notebook or vault workflows
 
 - Single-file Markdown editing with CodeMirror.
 - Open, save, Save As, drag-and-drop open, and startup file support.
-- Edit, Split, and Preview view modes. The last mode is restored on startup; the first launch uses Edit. The outline starts closed.
+- Choose **View > Display settings > Startup mode** to start in Edit (default), Split, Preview, or the last selected mode. The outline starts closed.
 - GitHub-flavored Markdown preview support.
 - Mermaid diagram rendering in preview and exported HTML.
 - `.excalidraw` image links that can open an Excalidraw editor.
@@ -115,7 +115,7 @@ Vault やノートブック的な使い方、実験的なナレッジ管理機�
 
 - CodeMirror による単一ファイル Markdown 編集。
 - 開く、保存、名前を付けて保存、ドラッグ＆ドロップで開く、起動時ファイル指定に対応。
-- 編集・分割・プレビューの3つの表示モード。起動時に最後のモードを復元し、初回は編集モードで開きます。アウトラインは起動時に閉じます。
+- **表示 → 表示設定 → 起動時のモード** で「編集」（既定）、「分割」、「プレビュー」、「前回選択したモード」から選べます。アウトラインは起動時に閉じます。
 - GitHub Flavored Markdown のプレビュー対応。
 - プレビューと HTML エクスポートでの Mermaid 図表表示。
 - `.excalidraw` 画像リンクから Excalidraw エディタを開く機能。

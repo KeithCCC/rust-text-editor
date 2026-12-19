@@ -85,7 +85,7 @@ import {
 import type { FileProperties } from "./tauri";
 import type { EditorError, ExcalidrawScene } from "./types";
 import { saveCurrentWindowState } from "./windowState";
-import { cycleViewMode, resolveViewMode, type ViewMode } from "./viewMode";
+import { cycleViewMode, resolveStartupMode, resolveViewMode, type ViewMode } from "./viewMode";
 import {
   resolvePaneVisibility,
   shouldCycleViewMode,
@@ -111,6 +111,7 @@ type MenuId = "file" | "edit" | "view" | "help";
 
 const THEME_STORAGE_KEY = "koharu-theme";
 const EDITOR_MODE_STORAGE_KEY = "koharu-editor-mode";
+const STARTUP_MODE_STORAGE_KEY = "koharu-startup-mode";
 const LEGACY_THEME_STORAGE_KEY = "hotaru-theme";
 const LANGUAGE_STORAGE_KEY = "koharu-language";
 const SPLIT_STORAGE_KEY = "koharu-split";
@@ -212,7 +213,9 @@ const UI_TEXT = {
     excalidrawSaveFailed: "Excalidraw save failed",
     loadingExcalidraw: "Loading Excalidraw...",
     appearanceTitle: "Display settings",
-    appearanceDescription: "Editor, preview, and interface text settings",
+    appearanceDescription: "Startup mode, text size, line spacing, and colors",
+    startupMode: "Startup mode",
+    lastMode: "Last selected mode",
     editorFontSize: "Editor Font Size",
     editorLineHeight: "Editor Line Height",
     previewFontSize: "Preview Font Size",
@@ -312,7 +315,9 @@ const UI_TEXT = {
     excalidrawSaveFailed: "Excalidrawの保存に失敗しました",
     loadingExcalidraw: "Excalidrawを読み込み中...",
     appearanceTitle: "表示設定",
-    appearanceDescription: "エディタ、プレビュー、UI文字の設定",
+    appearanceDescription: "起動時のモード、文字サイズ、行間、配色",
+    startupMode: "起動時のモード",
+    lastMode: "前回選択したモード",
     editorFontSize: "エディタ文字サイズ",
     editorLineHeight: "エディタ行間",
     previewFontSize: "プレビュー文字サイズ",
@@ -420,7 +425,10 @@ export default function App() {
   const [previewContent, setPreviewContent] = useState(initialDocument.content);
   const [isPreviewPending, setIsPreviewPending] = useState(false);
   const [previewRefreshToken, setPreviewRefreshToken] = useState(0);
-  const [editorMode, setEditorMode] = useState<ViewMode>("edit");
+  const [startupMode, setStartupMode] = useState(() => resolveStartupMode(readStoredValue(STARTUP_MODE_STORAGE_KEY)));
+  const [editorMode, setEditorMode] = useState<ViewMode>(() =>
+    startupMode === "last" ? resolveViewMode(readStoredValue(EDITOR_MODE_STORAGE_KEY)) : startupMode,
+  );
   const [formattingContext, setFormattingContext] = useState<FormattingContext>({
     headingLevel: null,
     bold: false,
@@ -1085,7 +1093,6 @@ export default function App() {
           });
           latestDocumentSessionIdRef.current += 1;
           setDocumentSessionId(latestDocumentSessionIdRef.current);
-          setEditorMode(resolveViewMode(readStoredValue(EDITOR_MODE_STORAGE_KEY)));
           setContent(draft.content);
           setPreviewContent(draft.content);
           setCurrentFile(draft.documentPath);
@@ -1103,11 +1110,7 @@ export default function App() {
           const path = pendingStartupPath;
           setPendingStartupPath(null);
           await requestDocumentTransition(
-            async () => {
-              const opened = await openFilePath(path);
-              if (opened) setEditorMode(resolveViewMode(readStoredValue(EDITOR_MODE_STORAGE_KEY)));
-              return opened;
-            },
+            () => openFilePath(path),
             { allowExistingActionBlock: true },
           );
           completeStartupResolution();
@@ -1270,6 +1273,10 @@ export default function App() {
   }, [themeMode]);
 
   useEffect(() => {
+    writeStoredValue(STARTUP_MODE_STORAGE_KEY, startupMode);
+  }, [startupMode]);
+
+  useEffect(() => {
     writeStoredValue(LANGUAGE_STORAGE_KEY, appLanguage);
   }, [appLanguage]);
 
@@ -1374,11 +1381,7 @@ export default function App() {
         }
         if (startupPath) {
           await requestDocumentTransition(
-            async () => {
-              const opened = await openFilePath(startupPath);
-              if (opened) setEditorMode(resolveViewMode(readStoredValue(EDITOR_MODE_STORAGE_KEY)));
-              return opened;
-            },
+            () => openFilePath(startupPath),
             { allowExistingActionBlock: true },
           );
         }
@@ -1950,6 +1953,19 @@ export default function App() {
             </header>
             <div className="appearance-settings-body">
               <label>
+                <span>{text.startupMode}</span>
+                <select
+                  name="startup-mode"
+                  value={startupMode}
+                  onChange={(event) => setStartupMode(resolveStartupMode(event.target.value))}
+                >
+                  <option value="edit">{text.editMode}</option>
+                  <option value="split">{text.splitMode}</option>
+                  <option value="preview">{text.previewMode}</option>
+                  <option value="last">{text.lastMode}</option>
+                </select>
+              </label>
+              <label>
                 <span>{text.editorFontSize}</span>
                 <input type="range" min="10" max="28" step="1" value={editorFontSize} onChange={(event) => setEditorFontSize(Number(event.target.value))} />
                 <output>{editorFontSize}px</output>
@@ -1977,6 +1993,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  setStartupMode("edit");
                   setEditorFontSize(14);
                   setEditorLineHeight(1.55);
                   setPreviewFontSize(16);

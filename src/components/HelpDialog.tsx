@@ -50,7 +50,9 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "Choose a view",
         paragraphs: [
-          "Use Edit when you only need the editor, Split to see the editor and rendered result together, and Preview when you only need the rendered result. Choose between Edit, Split, and Preview with the controls at the top of the window. Koharu restores the last view mode on startup; the first launch uses Edit. The outline starts closed. Display settings and outline controls are in View. Choose System to use the host WebView’s system colors and follow Windows light/dark settings.",
+          "Switch between Edit, Split, and Preview at the top of the window. Split shows the editor and the rendered document together.",
+          "Koharu starts in Edit by default. Choose View > Display settings > Startup mode to set the mode for the next launch. Choose Last selected mode to reuse the mode you last picked. File > New always opens a blank document in Edit.",
+          "The outline starts closed. Open it from View, where you can also choose System Theme to follow Windows light and dark settings.",
         ],
       },
       {
@@ -180,8 +182,9 @@ const HELP_CONTENT: Record<HelpLanguage, HelpContent> = {
       {
         title: "表示を選ぶ",
         paragraphs: [
-          "起動時は最後に使用した編集・分割・プレビューモードを復元します。初回は編集モードで開き、アウトラインは起動時に閉じます。「表示」メニューから表示設定やアウトラインを変更できます。「システムテーマ」を選ぶと、WebViewが提供するシステム色を使い、Windowsのライト／ダーク設定に追従します。",
           "編集だけを行うときは「編集」、編集画面と仕上がりを並べるときは「分割」、仕上がりだけを見るときは「プレビュー」を使います。画面上部の「編集・分割・プレビュー」で切り替えられます。",
+          "起動時の既定は「編集」です。「表示 → 表示設定 → 起動時のモード」で、次回起動時の表示を選べます。最後に選んだモードを引き継ぐには「前回選択したモード」を選びます。「ファイル → 新規」では常に「編集」で開きます。",
+          "アウトラインは起動時に閉じています。「表示」メニューから開けます。「システムテーマ」を選ぶと、Windowsのライト／ダーク設定に追従します。",
         ],
       },
       {

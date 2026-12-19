@@ -2,6 +2,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -102,6 +103,14 @@ async function remountApp() {
   });
 }
 
+async function openStartupModeSetting() {
+  await click(button("View"));
+  await click(button("Display settings..."));
+  const select = container.querySelector<HTMLSelectElement>('select[name="startup-mode"]');
+  if (!select) throw new Error("Startup mode setting not found");
+  return select;
+}
+
 function focus(target: HTMLElement) {
   act(() => target.focus());
 }
@@ -140,6 +149,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.unstubAllGlobals();
   container.remove();
   window.localStorage.clear();
   delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
@@ -189,7 +199,8 @@ describe("document session safety", () => {
     expect(container.querySelector(".pdf-export-status")?.textContent).not.toContain("PDF saved");
   });
 
-  it.each(["preview", "split", "edit", "invalid", null])("opens a blank document in Edit with saved mode %s", async (mode) => {
+  it.each(["preview", "split", "edit", "invalid", null])("defaults to Edit regardless of the last mode %s", async (mode) => {
+    window.localStorage.removeItem("koharu-startup-mode");
     if (mode) window.localStorage.setItem("koharu-editor-mode", mode);
     else window.localStorage.removeItem("koharu-editor-mode");
     await remountApp();
@@ -197,6 +208,56 @@ describe("document session safety", () => {
     expect(container.querySelector(".preview-pane")).toBeNull();
     expect(container.querySelector(".outline-panel")).toBeNull();
     expect(editorPane().hidden).toBe(false);
+  });
+
+  it.each(["split", "preview", "last"])("applies the %s startup choice only on the next launch", async (mode) => {
+    const select = await openStartupModeSetting();
+    expect(select.value).toBe("edit");
+    await act(async () => {
+      select.value = mode;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(button("Close"));
+    const switcher = container.querySelector<HTMLElement>(".view-mode-switcher")!;
+    expect(switcher.dataset.mode).toBe("edit");
+    await click(button(mode === "preview" ? "Split" : "Preview", switcher));
+    await remountApp();
+
+    const expected = mode === "last" ? "preview" : mode;
+    expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe(expected);
+    expect(editorPane().hidden).toBe(expected === "preview");
+    expect(container.querySelector(".preview-pane")).not.toBeNull();
+    expect((await openStartupModeSetting()).value).toBe(mode);
+    await click(button("Reset display settings"));
+    await remountApp();
+    expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe("edit");
+  });
+
+  it.each([
+    ["file", null, "edit"],
+    ["file", "invalid", "edit"],
+    ["file", "split", "split"],
+    ["Recover", "preview", "preview"],
+    ["Discard", "split", "split"],
+  ] as const)("uses the startup preference for %s with setting %s", async (action, setting, expected) => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.stubGlobal("__TAURI_EVENT_PLUGIN_INTERNALS__", {});
+    mockWindows("main");
+    mockIPC(() => undefined);
+    window.localStorage.setItem("koharu-editor-mode", expected === "preview" ? "split" : "preview");
+    if (setting) window.localStorage.setItem("koharu-startup-mode", setting);
+    else window.localStorage.removeItem("koharu-startup-mode");
+    const path = "C:\\notes\\startup.md";
+    tauriMocks.getStartupFilePath.mockResolvedValueOnce(action === "Recover" ? null : path);
+    tauriMocks.readRecoveryDraft.mockResolvedValueOnce(action === "file" ? null : {
+      schemaVersion: 1, documentPath: null, content: "draft", updatedMs: 1,
+    });
+    if (action !== "Recover") tauriMocks.readTextFile.mockResolvedValueOnce({ path, content: "file" });
+    await remountApp();
+    if (action !== "file") await click(button(action, container.querySelector('[role="dialog"]')!));
+
+    expect(editorContent()).toBe(action === "Recover" ? "draft" : "file");
+    expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe(expected);
   });
 
   it("groups appearance under View and language under Settings", async () => {
@@ -586,6 +647,8 @@ describe("document session safety", () => {
   });
 
   it("switches a successfully created blank document to Edit without replacing the saved startup mode", async () => {
+    window.localStorage.setItem("koharu-startup-mode", "split");
+    await remountApp();
     const switcher = container.querySelector<HTMLElement>(".view-mode-switcher");
     if (!switcher) throw new Error("View mode switcher not found");
     await click(button("Preview", switcher));
@@ -594,6 +657,8 @@ describe("document session safety", () => {
 
     expect(switcher.getAttribute("data-mode")).toBe("edit");
     expect(editorContent()).toBe("");
+    await remountApp();
+    expect(container.querySelector(".view-mode-switcher")?.getAttribute("data-mode")).toBe("split");
   });
 
   it.each([
